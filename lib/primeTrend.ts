@@ -227,6 +227,10 @@ function sideForBarLevel(level: number): "BAR ENTRY" | "REAR ENTRY" | "REAR RE-E
 class BarLevelState {
   mode: BarMode;
   level: number;
+  // DTF BAR formations (open: false -- an escalation, closes the door to
+  // a new junior) and bare DTF BAR SLs (open: true -- reopens it), for
+  // the main Stage 2 track only. See computeDtfBarDoorEvents.
+  barLog: { date: string; open: boolean }[] | null = null;
   // Whether a FRESH RED1->RED2 has confirmed specifically while THIS BAR
   // ENTRY instance was already active -- the nested BAR1/BAR2 cascade
   // needs its own dedicated post-formation RED1-RED2. Same shape as the
@@ -367,6 +371,7 @@ function stepBarLevel(
         s.barFormationDate = cur.date;
         s.barRefHighDate = cur.date;
         s.mode = "BAR_ACTIVE";
+        s.barLog?.push({ date: cur.date, open: false });
       }
       break;
     }
@@ -418,6 +423,7 @@ function stepBarLevel(
         // gate, EVERY later reform -- bare or not -- stays gated above it
         // (see gateEstablished's own comment).
         s.mode = s.gateEstablished ? "SEEK_REACTIVATION" : "SEEK_BAR";
+        s.barLog?.push({ date: cur.date, open: true });
       }
       break;
     }
@@ -563,6 +569,7 @@ function stepBarLevel(
         s.barFormationDate = cur.date;
         s.barRefHighDate = cur.date;
         s.mode = "BAR_ACTIVE";
+        s.barLog?.push({ date: cur.date, open: false });
       } else if (cur.h > s.topRef) {
         s.topRef = cur.h;
       }
@@ -1349,14 +1356,19 @@ function computeSeniorEscalationGate(
         spansByLetter.get(letter)!.push(span);
         continue;
       }
-      const m = /^(RED|TZ BUY|TZ BUY 2)\(([A-Za-z0-9]+)\)$/.exec(e);
+      // Per the user's own level order (2026-11-29): TZ GREEN < RED < TZ
+      // BUY < REAR < TZ BUY 2 < REAR 2 < DTF TZ BUY < DTF BAR < DTF BAR
+      // ENTRY. REAR / REAR 2 include the engine's REAR RE-ENTER / REAR
+      // RE-ENTER 2 (shown as REAR / REAR 2).
+      const m = /^(RED|TZ BUY|TZ BUY 2|REAR|REAR 2|REAR RE-ENTER|REAR RE-ENTER 2)\(([A-Za-z0-9]+)\)$/.exec(e);
       if (m) {
         const [, kind, letter] = m;
         const list = spansByLetter.get(letter);
         const span = list && list.length > 0 ? list[list.length - 1] : undefined;
         if (span === undefined) continue;
-        if ((kind === "TZ BUY" || kind === "TZ BUY 2") && span.diedAt !== null) span.diedAt = null;
-        const tier = kind === "RED" ? 2 : kind === "TZ BUY" ? 3 : 4;
+        if (kind !== "RED" && span.diedAt !== null) span.diedAt = null;
+        const tier =
+          kind === "RED" ? 2 : kind === "TZ BUY" ? 3 : kind === "REAR" || kind === "REAR RE-ENTER" ? 3.5 : kind === "TZ BUY 2" ? 4 : 4.5;
         span.tierDates.push({ tier, date: entry.day.date });
         continue;
       }
@@ -1375,7 +1387,17 @@ function computeSeniorEscalationGate(
       if (c.label === "TZ BUY") owner.tierDates.push({ tier: 5, date: c.date, endDate: stage1TzBuyEndDate(inst.checkpoints, i) });
     });
   }
-  for (const r of computePrimeTrend(wtfRows, dtfRows, undefined, trace)) {
+  // DTF BAR (tier 5.5): Stage 2's own BAR, ended by its own bare SL.
+    for (const inst of computeDtfBarEvents(wtfRows, dtfRows, trace)) {
+      const owner = (spansByLetter.get(inst.letter) ?? []).find((sp) => sp.tierDates.some((td) => td.tier === 4 && td.date === inst.formationDate));
+      if (owner === undefined) continue;
+      inst.events.forEach((e, i) => {
+        if (e.open) return;
+        const end = inst.events.slice(i + 1).find((x) => x.open);
+        owner.tierDates.push({ tier: 5.5, date: e.date, endDate: end !== undefined ? end.date : null });
+      });
+    }
+    for (const r of computePrimeTrend(wtfRows, dtfRows, undefined, trace)) {
     if (r.family !== "TZ BUY 2" || r.side !== "BAR ENTRY" || r.level !== 0) continue;
     const owner = (spansByLetter.get(r.letter) ?? []).find((s) => s.tierDates.some((td) => td.tier === 4 && td.date === r.wtfFormationDate));
     if (owner === undefined) continue;
@@ -1610,6 +1632,12 @@ export function runWtfTrace(
           if (c.label === "TZ BUY") addDoor(inst.letter, c.date, inst.formationDate, false);
           else if (c.label === "TZ BUY SL") addDoor(inst.letter, c.date, inst.formationDate, true);
         }
+      }
+      // DTF BAR (Stage 2's own BAR) is an escalation too -- per the
+      // user's own instruction ("Wire DTF BAR escalation"): it closes the
+      // door; its own bare SL reopens it.
+      for (const inst of computeDtfBarEvents(wtfRowsForGate, dtfRowsForGate, trace)) {
+        for (const e of inst.events) addDoor(inst.letter, e.date, inst.formationDate, e.open);
       }
       for (const r of computePrimeTrend(wtfRowsForGate, dtfRowsForGate, undefined, trace)) {
         if (r.family !== "TZ BUY 2" || r.side !== "BAR ENTRY" || r.level !== 0) continue;
@@ -2442,7 +2470,8 @@ function simulateDtfAll(
   wtfTrace: WtfTraceEntry[],
   wtfDates: string[],
   inst: WtfInstance,
-  barTheoryOpenAt?: (date: string) => boolean
+  barTheoryOpenAt?: (date: string) => boolean,
+  barLogOut?: { date: string; open: boolean }[]
 ): [PrimeTrendResult[], PrimeTrendLiveStatus | null, PostBarSl2Checkpoint[], PostBarSl2Checkpoint[]] {
   const checkpoints = wtfCheckpoints(wtfTrace, inst.family, inst.letter, inst.formationDate, inst.endDate);
 
@@ -2733,6 +2762,7 @@ function simulateDtfAll(
     // --- TZ BUY's own (re)formation starts a brand new BAR/BAR ENTRY window ---
     if (!wasS1Active && isS1Active && !sarFired) {
       barState = new BarLevelState(0, null);
+      if (barLogOut !== undefined) barState.barLog = barLogOut;
     }
 
     // --- BAR / BAR ENTRY ladder, only while TZ BUY is active ---
@@ -3578,6 +3608,27 @@ export function computeStage1Checkpoints(wtfRows: OhlcRow[], dtfRows: OhlcRow[],
     r.checkpoints = r.checkpoints.filter((c) => !racedOutAt(r.letter, r.formationDate, c.date));
   }
   return results;
+}
+
+/** DTF BAR (Stage 2's own BAR, before BAR ENTRY) formations and bare
+ * DTF BAR SLs, per WTF instance -- per the user's own level order, DTF
+ * BAR is an escalation (above DTF TZ BUY, below DTF BAR ENTRY): it closes
+ * the door to a new junior and ends a lower junior; its own bare SL
+ * reopens the door. Same raced-out filter as computeStage1Checkpoints. */
+export function computeDtfBarEvents(wtfRows: OhlcRow[], dtfRows: OhlcRow[], wtfTraceOverride?: WtfTraceEntry[]): { letter: string; formationDate: string; events: { date: string; open: boolean }[] }[] {
+  const { dtfDays, wtfTrace, wtfDates, instances } = prepare(wtfRows, dtfRows, wtfTraceOverride);
+  const results: { letter: string; formationDate: string; events: { date: string; open: boolean }[] }[] = [];
+  const instanceRows: { letter: string; formationDate: string; rows: PrimeTrendResult[] }[] = [];
+  for (const inst of instances) {
+    const log: { date: string; open: boolean }[] = [];
+    const [rows] = simulateDtfAll(dtfDays, wtfTrace, wtfDates, inst, undefined, log);
+    if (log.length > 0) results.push({ letter: inst.letter, formationDate: inst.formationDate, events: log });
+    instanceRows.push({ letter: inst.letter, formationDate: inst.formationDate, rows });
+  }
+  const barEntryRowsByInstance = buildBarEntryIntervalsByInstance(wtfRows, dtfRows, wtfTrace, instanceRows);
+  const racedOutAt = computeRacedOutGate(barEntryRowsByInstance);
+  for (const r of results) r.events = r.events.filter((e) => !racedOutAt(r.letter, r.formationDate, e.date));
+  return results.filter((r) => r.events.length > 0);
 }
 
 /** Per the user's own rule: "if TZ BUY is not active no BAR THEORY can

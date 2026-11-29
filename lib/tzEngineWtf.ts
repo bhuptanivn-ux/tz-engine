@@ -761,6 +761,15 @@ export class TZEngine {
       if (!pc.active) continue;
       if (this.seniorEscalatedAt !== undefined && this.seniorEscalatedAt(branchLabel(pc.id), cur.date, pc.bornDate)) {
         pc.active = false;
+        // Per the user's own rule (2026-11-29): a senior's mid-week DTF
+        // escalation ends the junior, and its WTF letter is free from the
+        // NEXT week -- this check runs at that next week's start, so the
+        // letter is released here, before any new TZ GREEN this week (it
+        // used to wait for the end of this step, delaying it a further
+        // week). Confirmed real-data (ICICIBANK.NS): E's DTF TZ BUY
+        // 27/06/2019 ends F (17/06/2019); no TZ GREEN in the week of
+        // 24/06/2019, F is free from 01/07/2019.
+        this.branches.delete(pid);
         continue;
       }
       const buyWasNone = pc.buy === null;

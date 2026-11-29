@@ -117,7 +117,7 @@
 // there).
 
 import { THRESH, EPS, branchLabel, type Day, type HiddenEventLogEntry } from "./tzEngineWtf";
-import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
+import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
 
 function bar1Shape(prev: Day, cur: Day): boolean {
   return cur.l >= prev.l && cur.h > prev.h && cur.h - prev.h >= THRESH - EPS && cur.c >= prev.h;
@@ -3401,7 +3401,11 @@ export function computeTarTbar(
           spansByLetter.get(letter)!.push(span);
           continue;
         }
-        const m = /^(RED|TZ BUY|TZ BUY 2)\(([A-Za-z0-9]+)\)$/.exec(e);
+        // Per the user's own level order (2026-11-29): TZ GREEN < RED < TZ
+      // BUY < REAR < TZ BUY 2 < REAR 2 < DTF TZ BUY < DTF BAR < DTF BAR
+      // ENTRY. REAR / REAR 2 include the engine's REAR RE-ENTER / REAR
+      // RE-ENTER 2 (shown as REAR / REAR 2).
+      const m = /^(RED|TZ BUY|TZ BUY 2|REAR|REAR 2|REAR RE-ENTER|REAR RE-ENTER 2)\(([A-Za-z0-9]+)\)$/.exec(e);
         if (m) {
           const [, kind, letter] = m;
           const list = spansByLetter.get(letter);
@@ -3417,8 +3421,9 @@ export function computeTarTbar(
           // confirmed real-data (ICICIBANK.NS, letter D): without this
           // reset, D's own later BAR ENTRY (2014-07-01) was silently
           // skipped as a termination trigger entirely.
-          if ((kind === "TZ BUY" || kind === "TZ BUY 2") && span.diedAt !== null) span.diedAt = null;
-          const tier = kind === "RED" ? 2 : kind === "TZ BUY" ? 3 : 4;
+          if (kind !== "RED" && span.diedAt !== null) span.diedAt = null;
+          const tier =
+          kind === "RED" ? 2 : kind === "TZ BUY" ? 3 : kind === "REAR" || kind === "REAR RE-ENTER" ? 3.5 : kind === "TZ BUY 2" ? 4 : 4.5;
           span.tierDates.push({ tier, date: entry.day.date });
           continue;
         }
@@ -3465,6 +3470,16 @@ export function computeTarTbar(
     }
     // DTF BAR ENTRY (tier 6) -- same exact-formationDate match, from
     // computePrimeTrend's own TZ BUY 2 family, level-0 "BAR ENTRY" rows.
+    // DTF BAR (tier 5.5): Stage 2's own BAR, ended by its own bare SL.
+    for (const inst of computeDtfBarEvents(wtfRows, dtfRows)) {
+      const owner = (spansByLetter.get(inst.letter) ?? []).find((sp) => sp.tierDates.some((td) => td.tier === 4 && td.date === inst.formationDate));
+      if (owner === undefined) continue;
+      inst.events.forEach((e, i) => {
+        if (e.open) return;
+        const end = inst.events.slice(i + 1).find((x) => x.open);
+        owner.tierDates.push({ tier: 5.5, date: e.date, endDate: end !== undefined ? end.date : null });
+      });
+    }
     for (const r of computePrimeTrend(wtfRows, dtfRows)) {
       if (r.family !== "TZ BUY 2" || r.side !== "BAR ENTRY" || r.level !== 0) continue;
       const owner = (spansByLetter.get(r.letter) ?? []).find((s) => s.tierDates.some((td) => td.tier === 4 && td.date === r.wtfFormationDate));
