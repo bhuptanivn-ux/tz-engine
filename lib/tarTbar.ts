@@ -257,6 +257,10 @@ class LevelState {
   // "In nutshell: a NEW RED2 cycle, if completed, voids any PENDING BAR
   // THEORY entry/exit of the earlier cycle."
   redVoided = false;
+  // Last date on which TAR may NOT yet form (the governing RED2's SAR 2
+  // date, when that SAR 2 came after this WTF BAR) -- see the window
+  // loop's entriesFrom. null = no such wait.
+  entriesFrom: string | null = null;
   // This TAR instance's own formation gate -- set ONCE, when TAR truly
   // forms (Path 1, bare RED1, or RED1-RED2), and NEVER reassigned again
   // for the entire continuous life of this SAME TAR instance (TAR ENTRY
@@ -706,6 +710,11 @@ function stepLevel(
   switch (s.mode) {
     case "SEEK_TAR": {
       if (s.redVoided) break; // weekly-RED2 void: no fresh TAR formation (see simulateWindow voidFrom)
+      if (s.entriesFrom !== null && cur.date <= s.entriesFrom) {
+        // Waiting for the governing RED2's SAR 2: only the quiet climb.
+        if (cur.h > s.path1RefHigh) s.path1RefHigh = cur.h;
+        break;
+      }
       // Path 1: straight breakout above the WTF BAR's own reference
       // high, no RED needed at all -- level 0 only, spent once per
       // window (confirmed: PAYTM.NS 15/04/26 TAR forms this way,
@@ -1135,10 +1144,12 @@ function simulateWindow(
   checkpointsOut?: { wtfLabel: string; date: string; label: string; price: number; displaySuppressed?: boolean }[],
   stage1ActiveAt?: (date: string) => boolean,
   sarExitAt?: (date: string) => number | null,
-  voidFrom?: string | null
+  voidFrom?: string | null,
+  entriesFrom?: string | null
 ): TarTbarLiveStatus[] {
   const liveStatuses: TarTbarLiveStatus[] = [];
   const s = new LevelState(formationHigh);
+  s.entriesFrom = entriesFrom ?? null;
 
   for (let i = startIdx; i < endIdxExclusive; i++) {
     const prev = dtfDays[i - 1];
@@ -2908,7 +2919,16 @@ export function computeTarTbar(
     const gateLetter = w.wtfLabel.split(".")[0];
     const governingRed2 = governingRed2For(gateLetter, w.formationDate);
     const governingSar2Date = governingRed2 !== null ? sar2DateByRed2Group.get(`${gateLetter}|${governingRed2}`) : undefined;
-    if (governingSar2Date === undefined || governingSar2Date >= w.formationDate) continue;
+    // Per the user's own rule (2026-11-29): "SAR - SAR 2 cannot come once
+    // BAR 1 - BAR 2 is confirmed after WTF RED 1 - RED 2. However, SAR -
+    // SAR 2 can occur after the BARE BAR. SAR 2 once confirmed before the
+    // BAR 1 - BAR 2 opens the door for TAR - TAR ENTRY AND BAR - BAR
+    // ENTRY." So the governing RED2's SAR 2 may come before OR after this
+    // WTF BAR's own formation (a SAR 2 after a BAR 2 cannot exist -- the
+    // RED 2 ladder's BAR-2 kill already stops it). When it comes after,
+    // TAR cannot form until the day after that SAR 2 (entriesFrom).
+    if (governingSar2Date === undefined) continue;
+    const entriesFrom = governingSar2Date >= w.formationDate ? governingSar2Date : null;
     const openUntil = openTarEntryUntilByLetter.get(gateLetter);
     if (openUntil !== undefined && (openUntil === null || w.formationDate < openUntil)) continue;
     // Window-level eligibility gate, per the user's own correction: "We
@@ -2972,7 +2992,8 @@ export function computeTarTbar(
       barTheoryCheckpoints,
       eligibleAt,
       sarExitAtFor(w.wtfLabel, w.formationDate, w.endDate),
-      weeklyRed2VoidFrom(gateLetter, w.formationDate)
+      weeklyRed2VoidFrom(gateLetter, w.formationDate),
+      entriesFrom
     );
     const activeIntervals = markBarTheoryDisplaySides(results.slice(resultsBefore), barTheoryCheckpoints.slice(checkpointsBefore), windowLive);
     for (const iv of activeIntervals) barTheoryActiveWindows.push({ wtfLabel: w.wtfLabel, ...iv });
