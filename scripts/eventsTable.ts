@@ -350,12 +350,55 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     }
     return found?.red2Date;
   }
+  // Per the user's own rule (2026-11-29): whichever ENTRY comes first --
+  // BAR THEORY's TAR ENTRY or the SAR ladder's INVALID SAR ENTRY -- stays
+  // in front; the other is recorded at the backend while the first is
+  // open. Same day: INVALID SAR in front, TAR at the backend. Confirmed
+  // real-data (ICICIBANK.NS, letter F): TAR ENTRY(F.2) 04/01/2022 comes
+  // before INVALID SAR 05/01 / INVALID SAR ENTRY 10/01/2022, so TAR ENTRY
+  // and its SL (14/02/2022) show and that INVALID SAR episode is backend.
+  const tarEntryIntervals: { wtfLabel: string; letter: string; entry: string; exit: string | null }[] = [];
+  for (const r of ctt.results) {
+    if (r.side === "TAR ENTRY" && !r.displaySuppressed)
+      tarEntryIntervals.push({ wtfLabel: r.wtfLabel, letter: r.wtfLabel.split(".")[0], entry: r.entryDate, exit: r.exitDate });
+  }
+  for (const l of ctt.live) {
+    if (l.side === "TAR ENTRY" && !l.displaySuppressed)
+      tarEntryIntervals.push({ wtfLabel: l.wtfLabel, letter: l.wtfLabel.split(".")[0], entry: l.since, exit: null });
+  }
+  // Only the INVALID SAR ENTRY of the TAR window's own governing RED2
+  // counts (same scoping as barTheorySuppressedByInvalidSar below) -- an
+  // older RED2 group's INVALID SAR ENTRY was already exited by a later SAR.
+  function invalidSarEntryOpenAt(wtfLabel: string, date: string): boolean {
+    const red2Date = governingRed2For(wtfLabel, date);
+    const letter = wtfLabel.split(".")[0];
+    return ctt.invalidSarEntryActiveWindows.some(
+      (w) => w.letter === letter && w.red2Date === red2Date && w.sinceDate <= date && (w.untilDate === null || date < w.untilDate)
+    );
+  }
+  function ladderLetterOf(ev: string): string {
+    const open = ev.lastIndexOf("(");
+    const close = ev.lastIndexOf(")");
+    if (open < 0 || close < open) return "";
+    return ev.slice(open + 1, close).split(",").pop()!.trim().replace(/^hidden\s+/, "").split(".")[0];
+  }
+  // TAR ENTRY intervals that came FIRST: no INVALID SAR ENTRY (same
+  // governing RED2) already open at their entry -- an INVALID SAR ENTRY on
+  // the SAME day counts as open, so the INVALID SAR side wins that tie.
+  // A bare INVALID SAR (not yet an entry) does not compete.
+  const tarFirstIntervals = tarEntryIntervals.filter((i) => !invalidSarEntryOpenAt(i.wtfLabel, i.entry));
   function barTheorySuppressedByInvalidSar(wtfLabel: string, date: string): boolean {
     const red2Date = governingRed2For(wtfLabel, date);
     if (red2Date === null || red2Date === undefined) return false;
     const letter = wtfLabel.split(".")[0];
     return ctt.invalidSarEntryActiveWindows.some(
-      (w) => w.letter === letter && w.red2Date === red2Date && date >= w.sinceDate && (w.untilDate === null || date < w.untilDate)
+      (w) =>
+        w.letter === letter &&
+        w.red2Date === red2Date &&
+        date >= w.sinceDate &&
+        (w.untilDate === null || date < w.untilDate) &&
+        // ...unless this window's own TAR ENTRY was already open first.
+        !tarFirstIntervals.some((i) => i.wtfLabel === wtfLabel && i.entry < w.sinceDate && (i.exit === null || i.exit >= w.sinceDate))
     );
   }
 
@@ -389,6 +432,18 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     if (isNoise(cp.label)) continue;
     if (barSl2RowKeys.has(`${cp.letter}|${cp.date}|${cp.label}`)) continue;
     addDtf(cp.date, `${cp.label} (RED2 ${cp.red2Date}, hidden ${cp.letter})`);
+  }
+
+  // The INVALID SAR side goes to the backend while a TAR ENTRY that came
+  // first is still open (see tarFirstIntervals above).
+  for (const [date, evs] of Array.from(dtfEvents.entries())) {
+    const kept = evs.filter((ev) => {
+      if (!ev.startsWith("INVALID SAR")) return true;
+      const letter = ladderLetterOf(ev);
+      return !tarFirstIntervals.some((i) => i.letter === letter && i.entry <= date && (i.exit === null || date <= i.exit));
+    });
+    if (kept.length === 0) dtfEvents.delete(date);
+    else dtfEvents.set(date, kept);
   }
 
   // --- merge + print ---

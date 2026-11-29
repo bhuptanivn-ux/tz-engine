@@ -2364,18 +2364,37 @@ function findReinterpretedWindows(
     // (independently confirming its OWN SAR 2 on 2024-07-09), so by
     // 2024-09-16 the 2024-01-23 chain is dead, not dormant; that
     // reactivation must never show.
-    // Per the user's own rule (2026-11-29, step 5): after a NEW WTF
-    // RED1 -> RED2 (and a WTF BAR) with no SAR of its own yet, this
-    // earlier ladder's INVALID SAR -> INVALID SAR ENTRY can still occur
-    // above its own ratchet high -- "This exception stays unless new RED
-    // 1- RED 2 - SAR confirms." So the fresh RED2 cuts this ladder only
-    // from that fresh RED2's own FIRST SAR, not from the RED2 itself; a
-    // fresh RED2 that never gets a SAR never cuts it.
     let freshRed2KillDate: string | null = null;
     for (const h of hiddenEventLog) {
       if (h.event !== "RED2" || h.letter !== e.letter || h.date <= e.date) continue;
-      const hSar = firstSarOfRed2(h.letter, h.date);
-      if (hSar !== null && (freshRed2KillDate === null || hSar < freshRed2KillDate)) freshRed2KillDate = hSar;
+      if (freshRed2KillDate === null || h.date < freshRed2KillDate) freshRed2KillDate = h.date;
+    }
+    // Per the user's own rule (2026-11-29, step 5): "later if WTF RED 1 -
+    // RED 2 confirms and WTF BAR occurs without SAR, IN THIS CASE INVALID
+    // SAR - INVALID SAR ENTRY can occur above the earlier SAR OR INVALID
+    // SAR OR INVALID SAR ENTRY RATCHET high ... This exception stays unless
+    // new RED 1- RED 2 - SAR confirms." The fresh RED2 still cuts this
+    // ladder at once; but if a WTF BAR (same letter) then forms BEFORE any
+    // later RED2's own first SAR, this ladder's events are allowed again
+    // from that BAR until that SAR (reopenFrom .. reopenUntil, exclusive).
+    let reopenFrom: string | null = null;
+    let reopenUntil: string | null = null;
+    if (freshRed2KillDate !== null) {
+      for (const h of hiddenEventLog) {
+        if (h.event !== "RED2" || h.letter !== e.letter || h.date <= e.date) continue;
+        const hSar = firstSarOfRed2(h.letter, h.date);
+        if (hSar !== null && (reopenUntil === null || hSar < reopenUntil)) reopenUntil = hSar;
+      }
+      const barPattern = new RegExp(`^BAR\\(${e.letter}(?:\\.\\d+)?\\)$`);
+      for (const entry of wtfTrace) {
+        if (entry.day.date <= freshRed2KillDate) continue;
+        if (entry.events.some((ev) => barPattern.test(ev))) { reopenFrom = entry.day.date; break; }
+      }
+      for (const h of hiddenEventLog) {
+        if (h.event !== "BAR" || h.letter !== e.letter || h.date <= freshRed2KillDate) continue;
+        if (reopenFrom === null || h.date < reopenFrom) reopenFrom = h.date;
+      }
+      if (reopenFrom !== null && reopenUntil !== null && reopenFrom >= reopenUntil) reopenFrom = null;
     }
     // Inclusive of killDate itself -- that WTF week's own decisive
     // daily breakout is what CONFIRMS the BAR 2, so excluding it too
@@ -2461,7 +2480,14 @@ function findReinterpretedWindows(
         }
         return true; // nothing was open at the kill date -- cut the very first thing after it
       });
-      if (cutIdx !== -1) checkpoints = checkpoints.slice(0, cutIdx);
+      if (cutIdx !== -1) {
+        const kept = checkpoints.slice(0, cutIdx);
+        const reopened =
+          reopenFrom === null
+            ? []
+            : checkpoints.slice(cutIdx).filter((c) => c.date >= (reopenFrom as string) && (reopenUntil === null || c.date < reopenUntil));
+        checkpoints = [...kept, ...reopened];
+      }
     }
     const sarResult = { ...fullResult, checkpoints };
     // Gating this RED2's own chain on "ever escalated" needs BAR

@@ -1101,6 +1101,12 @@ function stepInvalidSar(
       const slNow = slShape(cur, s.refLow);
       if (!slNow && cur.h > s.refHigh && cur.h - s.refHigh >= ANY) s.refHigh = cur.h;
       if (!slNow && cur.l < s.refLow) s.refLow = cur.l;
+      // Per the user's own rule: INVALID SAR's OWN reference low keeps
+      // ratcheting to every new lower low that closes back above it, while
+      // ENTRY is active too -- not frozen at ENTRY's escalation. Confirmed
+      // real-data (ICICIBANK.NS): 15/02/2022 Low 743.20 Close 776.05
+      // ratchets it, so 16/02/2022 (Low 760.40) is no INVALID SAR SL.
+      if (!slShape(cur, s.invalidSarOwnRefLow) && cur.l < s.invalidSarOwnRefLow) s.invalidSarOwnRefLow = cur.l;
       if (slNow) {
         // Real-data bug (ICICIBANK.NS hypothetical, confirmed): matches
         // the same "ENTRY SL" exit-price convention already used for
@@ -1158,6 +1164,11 @@ function stepInvalidSar(
       // SAR's own 94.16 reference, so no "INVALID SAR SL" here; the old
       // code wrongly fired it by comparing against 95.45 instead.
       const slNow = slShape(cur, s.invalidSarOwnRefLow);
+      // Same ratchet while waiting to reactivate (see ENTRY_ACTIVE above).
+      // Confirmed real-data (ICICIBANK.NS): 06/05/2022 Low 710.30 Close
+      // 719.25 ratchets it to 710.30, so 09/05/2022 (Low 704.45, Close
+      // 710.35) is no INVALID SAR SL.
+      if (!slNow && cur.l < s.invalidSarOwnRefLow) s.invalidSarOwnRefLow = cur.l;
       // Real-data bug (PAYTM.NS, post-BAR-SL2 DTF SAR, 2026): a High that
       // clears frozenEntryRefHigh without the Close confirming back above
       // it (02/07/26 High 1227.70 Close 1213.40; 03/07/26 High 1231.90
