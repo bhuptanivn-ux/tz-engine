@@ -1523,10 +1523,24 @@ export function runWtfTrace(
       // TZEngine's own sar2EverConfirmedBefore constructor comment.
       // Recomputed each round from the CURRENT round's trace, same as
       // `intervals` above.
-      const sar2Dates = sar2ConfirmedByLetter(wtfRowsForGate, dtfRowsForGate, trace);
+      //
+      // Per the user's own direct answer: ONLY the BAR SL 2's own SAR ->
+      // SAR 2 ladder allows REAR -- a RED 2 ladder's SAR 2 does not. The
+      // latest BAR SL2 of this letter (since its bornDate) must have its
+      // own SAR 2 confirmed by this date. Same rule the display already
+      // applies (tarTbar.ts's invalidRearWindows). Confirmed real-data
+      // (ICICIBANK.NS, letter F): BAR SL2(F.2) 07/03/2022 never gets its
+      // own SAR 2, so REAR(F) 01/08/2022 / REAR 2(F) 08/08/2022 must not
+      // form (RED 2's SAR 2 on 04/03/2022 and 13/05/2022 does not count).
+      // barSl2Sar2 is filled just below, in the same pass as pauseDates.
+      const barSl2Sar2 = new Map<string, { barSl2Date: string; sar2Date: string | null }[]>();
       sar2ConfirmedBefore = (letter, date, bornDate) => {
-        const entries = (sar2Dates.get(letter) ?? []).filter((e) => e.formationDate >= bornDate);
-        return entries.some((e) => date >= e.sar2Date);
+        let latest: { barSl2Date: string; sar2Date: string | null } | undefined;
+        for (const e of barSl2Sar2.get(letter) ?? []) {
+          if (e.barSl2Date < bornDate || e.barSl2Date > date) continue;
+          if (latest === undefined || e.barSl2Date > latest.barSl2Date) latest = e;
+        }
+        return latest !== undefined && latest.sar2Date !== null && date >= latest.sar2Date;
       };
       // `bornDate` excludes any interval that started before this
       // branch itself was even spawned -- letters get recycled across
@@ -1544,6 +1558,9 @@ export function runWtfTrace(
           if (!m) continue;
           const letter = m[1].split(".")[0];
           const r = postBarSl2Race(dtfDays, trace, { family: "TZ BUY 2", letter, formationDate: wtfDays[0].date, endDate: day.date, endEvent: e, endPrice: day.l });
+          const sl2List = barSl2Sar2.get(letter) ?? [];
+          sl2List.push({ barSl2Date: day.date, sar2Date: r !== null ? r.raceTriggeredDate : null });
+          barSl2Sar2.set(letter, sl2List);
           if (r !== null && r.raceTriggeredDate !== null) {
             const list = pauseDates.get(letter) ?? [];
             list.push(r.raceTriggeredDate);

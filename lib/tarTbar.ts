@@ -2347,7 +2347,19 @@ function findReinterpretedWindows(
     // real 2005-11-16 INVALID SAR ENTRY, 2005-11-21 SL, and 2005-12-12
     // reactivation that follow.
     const escapedBar2Kill = bar2KillDate !== null && checkpoints.some((c) => c.label === "INVALID SAR" && c.date <= (bar2KillDate as string));
-    if (bar2KillDate !== null && !escapedBar2Kill) {
+    // Per the user's own direct answer: a RED 2 ladder that had ALREADY
+    // reached SAR 2 before the fresh BAR 2 keeps running its INVALID SAR
+    // -> INVALID SAR ENTRY steps (the RED 2 ladder is non-terminal at SAR
+    // 2) -- the BAR 2 only stops a fresh SAR / SAR 2 from forming below
+    // this RED2 ("once a BAR-BAR2 occurs after a RED2, SAR-SAR2 cannot
+    // occur below the previous RED2"). Confirmed real-data (ICICIBANK.NS,
+    // letter F): RED2 19/12/2022, SAR 2 27/01/2023, BAR 2(F.5) 27/03/2023
+    // -- INVALID SAR 03/04/2023 and its ladder still show.
+    const sar2BeforeBar2Kill =
+      bar2KillDate !== null && !escapedBar2Kill && checkpoints.some((c) => c.label === "SAR 2" && c.date <= (bar2KillDate as string));
+    if (sar2BeforeBar2Kill) {
+      checkpoints = checkpoints.filter((c) => c.date <= (bar2KillDate as string) || (c.label !== "SAR" && c.label !== "SAR 2"));
+    } else if (bar2KillDate !== null && !escapedBar2Kill) {
       checkpoints = checkpoints.filter((c) => c.date <= (bar2KillDate as string));
     }
     if (freshRed2KillDate !== null) {
