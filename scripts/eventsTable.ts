@@ -367,6 +367,15 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
       addDtf(r.exitDate, `${r.exitType} (BAR THEORY, ${r.wtfLabel})`);
     }
   }
+  // A TAR ENTRY still open (no SL / SAR exit yet) is a real, live
+  // position -- per the user's own rule it shows on its entry date, the
+  // same as a closed one. Confirmed real-data (ICICIBANK.NS, window F.5):
+  // TAR ENTRY reactivates 12/04/2023 and stays open.
+  for (const l of ctt.live) {
+    if (l.side !== "TAR ENTRY" || l.displaySuppressed) continue;
+    if (barTheorySuppressedByInvalidSar(l.wtfLabel, l.since)) continue;
+    addDtf(l.since, `TAR ENTRY (BAR THEORY, ${l.wtfLabel})`);
+  }
   for (const cp of ctt.barTheoryCheckpoints) {
     // displaySuppressed governs the TAR-vs-BAR-ENTRY route rivalry for
     // ctt.results, not whether the bare formation itself is a real
