@@ -1078,7 +1078,15 @@ function stepInvalidSar(
         if (cur.l <= s.historicalFloor && cur.c <= s.historicalFloor + EPS) {
           freshSarNow = true;
           s.refHigh = cur.h;
-          s.refLow = s.historicalFloor;
+          // The re-formed SAR's own reference low is THIS day's own Low,
+          // same as every other SAR (the first SAR and SEEK_INVALID's own
+          // fresh re-arm both seed refLow = cur.l) -- not the older
+          // historical floor it just broke. Per the user's own rule, SAR 2
+          // needs a close below the SAR's own low. Confirmed real-data
+          // (ICICIBANK.NS, BAR SL2(F.9)): SAR 21/01/2025 Low 1192.70;
+          // 22/01/2025 Low 1191.80 but Close 1200.45 -- no SAR 2 (it was
+          // wrongly measured against the 1215.25 floor).
+          s.refLow = cur.l;
           s.mode = "SEEK_INVALID";
           s.sarSlSinceLastSar = false;
           break;
