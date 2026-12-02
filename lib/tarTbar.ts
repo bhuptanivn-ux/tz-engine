@@ -653,8 +653,11 @@ function stepLevel(
     if (!bar1SlNow && cur.l < s.nestedBar1RefLow) s.nestedBar1RefLow = cur.l;
     if (bar1SlNow) {
       s.nestedMode = "DONE";
-    } else if (!s.redVoided && breaksRef(prev, cur, s.nestedFrozenEntryRefHigh)) {
-      const nestedEntryPrice = s.nestedFrozenEntryRefHigh + THRESH;
+    } else if (!s.redVoided && breaksRef(prev, cur, prev.h)) {
+      // Next green, same as TAR ENTRY / INVALID SAR ENTRY / PRIME TREND
+      // BAR ENTRY -- per the user's own answer (2026-12-02): "Yes switch
+      // that too." nestedFrozenEntryRefHigh is still tracked below.
+      const nestedEntryPrice = prev.h + THRESH;
       s.nestedBar2RefHigh = cur.h;
       s.nestedBar2RefLow = cur.l;
       s.nestedEntryDate = cur.date;
@@ -855,8 +858,15 @@ function stepLevel(
       // the user's own worked example: "TAR - TAR ENTRY has confirmed
       // and later RED1-RED2 in WTF occurs along with bare TAR ENTRY SL
       // -- TAR ENTRY cannot reactivate on next green."
-      if (!s.redVoided && breaksRef(prev, cur, s.frozenTarEntryRefHigh)) {
-        const entryPrice = s.frozenTarEntryRefHigh + THRESH;
+      // Per the user's own final answer (2026-12-02): "Keep next green
+      // for all 3" -- TAR ENTRY, INVALID SAR ENTRY and PRIME TREND BAR
+      // ENTRY all reactivate on the NEXT GREEN after a plain ENTRY SL
+      // while their base is still alive ("JUST LIKE BAR ENTRY (PRIME
+      // TREND) SL / TAR ENTRY SL / BAR ENTRY SL OCCURS BUT STAGE 1 IS
+      // STILL ALIVE, NEXT GREEN REACTIVATES THE STAGE 2") -- not above
+      // the ratchet high. frozenTarEntryRefHigh is still tracked below.
+      if (!s.redVoided && breaksRef(prev, cur, prev.h)) {
+        const entryPrice = prev.h + THRESH;
         s.tbarRefHigh = cur.h;
         s.tbarRefLow = cur.l;
         s.rowHH = cur.h;
