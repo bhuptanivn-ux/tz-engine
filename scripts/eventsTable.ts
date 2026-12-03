@@ -387,6 +387,30 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
   // the SAME day counts as open, so the INVALID SAR side wins that tie.
   // A bare INVALID SAR (not yet an entry) does not compete.
   const tarFirstIntervals = tarEntryIntervals.filter((i) => !invalidSarEntryOpenAt(i.wtfLabel, i.entry));
+  // How long the INVALID SAR side keeps BAR THEORY in the backend, once
+  // its INVALID SAR ENTRY came first: through the INVALID SAR ENTRY SL day
+  // itself, and on while the INVALID SAR it came from is still alive --
+  // up to and including that INVALID SAR's own SL. Per the user's own
+  // rule (first entry in front, the other at the backend). Confirmed
+  // real-data (ICICIBANK.NS, window F.11): INVALID SAR ENTRY 16/10/2025
+  // first; TAR ENTRY SL(F.11) 20/10/2025 and RED1/TAR SL(F.11) 21/10/2025
+  // stay at the backend (INVALID SAR ENTRY SL 20/10, INVALID SAR SL 21/10).
+  function invalidSarSideUntil(w: { letter: string; red2Date: string; untilDate: string | null }): string | null {
+    if (w.untilDate === null) return null;
+    let sl: string | null = null;
+    for (const c of ctt.hiddenRed2SarCheckpoints) {
+      if (c.letter !== w.letter || c.red2Date !== w.red2Date || c.label !== "INVALID SAR SL" || c.date < w.untilDate) continue;
+      if (sl === null || c.date < sl) sl = c.date;
+    }
+    // Stop at the next INVALID SAR ENTRY (a new window of its own), if
+    // that comes before the INVALID SAR SL.
+    const nextEntry = ctt.invalidSarEntryActiveWindows
+      .filter((x) => x.letter === w.letter && x.red2Date === w.red2Date && x.sinceDate > (w.untilDate as string))
+      .map((x) => x.sinceDate)
+      .sort()[0];
+    if (sl === null) return nextEntry !== undefined && nextEntry < (w.untilDate as string) ? nextEntry : w.untilDate;
+    return nextEntry !== undefined && nextEntry < sl ? nextEntry : sl;
+  }
   function barTheorySuppressedByInvalidSar(wtfLabel: string, date: string): boolean {
     const red2Date = governingRed2For(wtfLabel, date);
     if (red2Date === null || red2Date === undefined) return false;
@@ -396,7 +420,7 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
         w.letter === letter &&
         w.red2Date === red2Date &&
         date >= w.sinceDate &&
-        (w.untilDate === null || date < w.untilDate) &&
+        (w.untilDate === null || date <= (invalidSarSideUntil(w) as string)) &&
         // ...unless this window's own TAR ENTRY was already open first.
         !tarFirstIntervals.some((i) => i.wtfLabel === wtfLabel && i.entry < w.sinceDate && (i.exit === null || i.exit >= w.sinceDate))
     );
