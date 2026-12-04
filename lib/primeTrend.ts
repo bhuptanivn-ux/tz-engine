@@ -174,6 +174,96 @@ export function slShape(cur: Day, refLow: number): boolean {
   return cur.l < refLow && refLow - cur.l >= THRESH - EPS && cur.c <= refLow + EPS;
 }
 
+/** Re-entry rules shared by every ENTRY that can reactivate after a
+ * plain ENTRY SL while its own base is still alive -- BAR ENTRY (PRIME
+ * TREND and BAR THEORY), TAR ENTRY and INVALID SAR ENTRY. Per the user's
+ * own rules (2026-12-03):
+ * 1. ENTRY SL 2: after a plain ENTRY SL, that SL day's Low is a new
+ *    reference low, ratcheting down to any lower low that closes back
+ *    above it; a later day with Low >= 0.20 below it AND Close below it
+ *    is "ENTRY SL 2".
+ * 2. As long as ENTRY SL 2 does not confirm, every plain ENTRY SL is
+ *    followed by a NEXT GREEN reactivation -- any number of times
+ *    ("Long as SL 2 DOES NOT CONFIRM, MULTIPLE REACTIVATION CONFIRM").
+ * 3. Once ENTRY SL 2 confirms, reactivation only above the RATCHET HIGH
+ *    of the entry (first or reactivated) whose SL it followed -- the
+ *    highest High since that entry's own (re)activation day, still
+ *    ratcheting up afterwards. Confirmed real-data (ICICIBANK.NS, BAR
+ *    ENTRY (C)): reactivations 24/11/2003, 02/06/2004, 06/07/2004,
+ *    16/07/2004, each after a plain SL with no ENTRY SL 2.
+ * 4. 3% rule: each (re)activation's own entry-day Low is its ORIGINAL
+ *    SL. Once the entry's ratcheting reference low has moved MORE than 3%
+ *    below that original SL, any LATER day with Close below the original
+ *    SL and Low >= 0.20 below it is a plain ENTRY SL.
+ * Confirmed real-data (ICICIBANK.NS): INVALID SAR ENTRY (RED 2, C) SL
+ * 21/11/2005, ENTRY SL 2 22/11/2005 -> no next-green 24/11/2005;
+ * reactivates 12/12/2005 above the ratchet high 101.09 (02/12/2005);
+ * original SL 100.16 (3% = 97.16), reference low ratchets 98.39 /
+ * 96.37 / 93.05. BAR ENTRY (D) SL 06/02/2013, ENTRY SL 2 07/02/2013 ->
+ * only above 224.00 (31/01/2013). INVALID SAR ENTRY (RED 2, F) SL
+ * 25/11/2025 -> next green 27/11/2025 -> SL 02/12/2025 -> only above
+ * 1400.00 (01/12/2025). */
+export class ReentryGate {
+  chainHigh = 0;
+  slRefLow = 0;
+  requireRatchet = false;
+  origSl = 0;
+  deep = false;
+  reactivated = false;
+  lastEntryPrice = 0;
+  /** The first ENTRY of a new chain (its base just formed / reformed). */
+  startChain(cur: Day): void {
+    this.chainHigh = cur.h;
+    this.requireRatchet = false;
+    this.reactivated = false;
+    this.onOpen(cur);
+  }
+  /** An ENTRY (first or reactivated) opened on this candle: the ratchet
+   * high and the 3% rule both start again from this day. */
+  onOpen(cur: Day): void {
+    this.origSl = cur.l;
+    this.deep = false;
+    this.chainHigh = cur.h;
+  }
+  /** Rule 4 -- the 3% SL, checked while the ENTRY is active. */
+  deepSl(cur: Day): boolean {
+    return this.deep && cur.c < this.origSl - EPS && this.origSl - cur.l >= THRESH - EPS;
+  }
+  /** End of an active day, after the entry's own reference low ratchet. */
+  afterActiveDay(cur: Day, entryRefLow: number): void {
+    if (cur.h > this.chainHigh) this.chainHigh = cur.h;
+    if (entryRefLow < this.origSl * 0.97 - EPS) this.deep = true;
+  }
+  /** A plain ENTRY SL on this candle (base still alive). */
+  onPlainSl(cur: Day): void {
+    this.slRefLow = cur.l;
+    this.requireRatchet = false;
+    if (cur.h > this.chainHigh) this.chainHigh = cur.h;
+  }
+  /** A waiting day; returns the entry price if the ENTRY reactivates on
+   * this candle, else null. */
+  waitingDay(prev: Day, cur: Day): number | null {
+    const preHigh = this.chainHigh;
+    if (!this.requireRatchet) {
+      if (slShape(cur, this.slRefLow)) this.requireRatchet = true; // ENTRY SL 2
+      else if (cur.l < this.slRefLow) this.slRefLow = cur.l;
+    }
+    let price: number | null = null;
+    if (this.requireRatchet) {
+      if (breakoutShape(prev, cur, preHigh)) price = preHigh + THRESH;
+    } else if (breakoutShape(prev, cur, prev.h)) {
+      price = prev.h + THRESH;
+    }
+    if (cur.h > this.chainHigh) this.chainHigh = cur.h;
+    if (price !== null) {
+      this.reactivated = true;
+      this.lastEntryPrice = price;
+      this.onOpen(cur);
+    }
+    return price;
+  }
+}
+
 // --------------------------------------------------------------------
 // BAR / BAR ENTRY -- DTF TZ BUY's own continuation ladder, replacing the
 // old plain-breakout "DTF TZ BUY ENTRY" (Stage 2). Mirrors
@@ -227,6 +317,7 @@ function sideForBarLevel(level: number): "BAR ENTRY" | "REAR ENTRY" | "REAR RE-E
 class BarLevelState {
   mode: BarMode;
   level: number;
+  entryGate = new ReentryGate();
   // DTF BAR formations (open: false -- an escalation, closes the door to
   // a new junior) and bare DTF BAR SLs (open: true -- reopens it), for
   // the main Stage 2 track only. See computeDtfBarDoorEvents.
@@ -401,6 +492,7 @@ function stepBarLevel(
         s.rowHH = cur.h;
         s.rowHHDate = cur.date;
         s.mode = "BAR_ENTRY_ACTIVE";
+        s.entryGate.startChain(cur);
         // Fresh BAR ENTRY instance -- the nested cascade needs its own
         // dedicated post-formation RED1-RED2, not a stale doorOpen from
         // possibly before BAR itself even formed.
@@ -433,7 +525,8 @@ function stepBarLevel(
         s.rowHHDate = cur.date;
       }
       const barSlNow = slShape(cur, s.barRefLow);
-      const entrySlNow = slShape(cur, s.barEntryRefLow);
+      const entryDeepSlNow = !slShape(cur, s.barEntryRefLow) && s.entryGate.deepSl(cur);
+      const entrySlNow = slShape(cur, s.barEntryRefLow) || entryDeepSlNow;
       if (!barSlNow && cur.h > s.barRefHigh && cur.h - s.barRefHigh >= ANY) {
         s.barRefHigh = cur.h;
         s.barRefHighDate = cur.date;
@@ -441,6 +534,7 @@ function stepBarLevel(
       if (!barSlNow && cur.l < s.barRefLow) s.barRefLow = cur.l;
       if (!entrySlNow && cur.h > s.barEntryRefHigh && cur.h - s.barEntryRefHigh >= ANY) s.barEntryRefHigh = cur.h;
       if (!entrySlNow && cur.l < s.barEntryRefLow) s.barEntryRefLow = cur.l;
+      if (!entrySlNow) s.entryGate.afterActiveDay(cur, s.barEntryRefLow);
 
       if (barSlNow) {
         // Decisive (combined): BAR's own SL always means BAR ENTRY is
@@ -494,7 +588,8 @@ function stepBarLevel(
         // follow -- this cycle or a later reactivation's -- the correct,
         // highest-ever reference is still on record for that reform.
         s.topRef = Math.max(s.topRef, s.barRefHigh, s.barEntryRefHigh);
-        closed = { exitType: "DTF BAR ENTRY SL", exitPrice: s.barEntryRefLow - THRESH };
+        closed = { exitType: "DTF BAR ENTRY SL", exitPrice: (entryDeepSlNow ? s.entryGate.origSl : s.barEntryRefLow) - THRESH };
+        s.entryGate.onPlainSl(cur);
         s.mode = "SEEK_BAR_ENTRY_REACTIVATION";
         s.nestedMode = "NONE";
         break;
@@ -608,8 +703,11 @@ function stepBarLevel(
       // though 44.55 never comes close to the old 48.78. Same rule
       // before or after SAR -- per the user's own correction: "This will
       // have logic common before or after SAR."
-      if (breakoutShape(prev, cur, prev.h)) {
-        const entryPrice = prev.h + THRESH;
+      // Next green, or above the chain's ratchet high once ENTRY SL 2 or a
+      // failed reactivation has happened -- see ReentryGate.
+      const reEntryPrice = s.entryGate.waitingDay(prev, cur);
+      if (reEntryPrice !== null) {
+        const entryPrice = reEntryPrice;
         s.barEntryRefHigh = cur.h;
         s.barEntryRefLow = cur.l;
         s.rowHH = cur.h;
@@ -701,6 +799,7 @@ type InvalidSarMode = "SEEK_INVALID" | "INVALID_SAR_ACTIVE" | "SEEK_REFORM" | "E
 
 export class InvalidSarState {
   mode: InvalidSarMode = "SEEK_INVALID";
+  entryGate = new ReentryGate();
   refHigh: number;
   refLow: number;
   frozenEntryRefHigh = 0;
@@ -992,6 +1091,7 @@ function stepInvalidSar(
         s.rowHH = cur.h;
         s.rowHHDate = cur.date;
         s.mode = "ENTRY_ACTIVE";
+        s.entryGate.startChain(cur);
         opened = { price: entryPrice };
         break;
       }
@@ -1106,9 +1206,11 @@ function stepInvalidSar(
         s.rowHH = cur.h;
         s.rowHHDate = cur.date;
       }
-      const slNow = slShape(cur, s.refLow);
+      const deepSlNow = !slShape(cur, s.refLow) && s.entryGate.deepSl(cur);
+      const slNow = slShape(cur, s.refLow) || deepSlNow;
       if (!slNow && cur.h > s.refHigh && cur.h - s.refHigh >= ANY) s.refHigh = cur.h;
       if (!slNow && cur.l < s.refLow) s.refLow = cur.l;
+      if (!slNow) s.entryGate.afterActiveDay(cur, s.refLow);
       // Per the user's own rule: INVALID SAR's OWN reference low keeps
       // ratcheting to every new lower low that closes back above it, while
       // ENTRY is active too -- not frozen at ENTRY's escalation. Confirmed
@@ -1121,9 +1223,23 @@ function stepInvalidSar(
         // "DTF BAR ENTRY SL" elsewhere in this file (exitPrice = refLow
         // - THRESH, the decisive breakout point, not the raw reference
         // itself) -- confirmed: ref low 102.50 -> exit 102.30.
-        closed = { exitType: "SAR ENTRY SL", exitPrice: s.refLow - THRESH };
+        closed = { exitType: "SAR ENTRY SL", exitPrice: (deepSlNow ? s.entryGate.origSl : s.refLow) - THRESH };
         s.frozenEntryRefHigh = s.refHigh;
+        s.entryGate.onPlainSl(cur);
         s.mode = "SEEK_REACTIVATION";
+        // Per the user's own rule (2026-12-04): when the same day also
+        // breaks INVALID SAR's OWN reference low decisively, INVALID SAR
+        // SL happens that same day too -- not one day later, after the
+        // state machine has moved to SEEK_REACTIVATION. Confirmed
+        // real-data (ICICIBANK.NS, RED2(F) 27/01/2026): 08/07/2026 (Low
+        // 1375.90, Close 1380.60) breaks both INVALID SAR ENTRY's 1410 and
+        // INVALID SAR's 1405.90; 13/08/2026 (Low 1406.40, Close 1406.80)
+        // breaks both 1412.20 references -- no reactivation may follow.
+        if (slShape(cur, s.invalidSarOwnRefLow)) {
+          s.reformFloor = cur.l;
+          s.mode = "SEEK_REFORM";
+          invalidSarSlNow = true;
+        }
       }
       break;
     }
@@ -1142,8 +1258,12 @@ function stepInvalidSar(
       // (frozenEntryRefHigh had ratcheted to 100.18) -> 2005-11-24
       // reactivates (High 98.85 clears 2005-11-23's own High 96.15 by
       // threshold, Close 97.97 confirms above it) -- nowhere near 100.18.
-      if (breakoutShape(prev, cur, prev.h)) {
-        const entryPrice = prev.h + THRESH;
+      // Next green, or above the chain's ratchet high once ENTRY SL 2 or a
+      // failed reactivation has happened -- see ReentryGate (user's rules,
+      // 2026-12-03; supersedes plain next-green-always).
+      const reEntryPrice = s.entryGate.waitingDay(prev, cur);
+      if (reEntryPrice !== null) {
+        const entryPrice = reEntryPrice;
         s.refHigh = cur.h;
         s.refLow = cur.l;
         s.rowHH = cur.h;
@@ -1254,6 +1374,11 @@ function checkpointForInvalidSarStep(
   // displayed "INVALID SAR", handled by the next line).
   if (result.invalidSar2Now) return [];
   if (result.invalidSarNow) return [{ date: cur.date, label: "INVALID SAR", price: cur.h }];
+  if (result.invalidSarSlNow && result.closed)
+    return [
+      { date: cur.date, label: "INVALID SAR ENTRY SL", price: result.closed.exitPrice },
+      { date: cur.date, label: "INVALID SAR SL", price: cur.l },
+    ];
   if (result.invalidSarSlNow) return [{ date: cur.date, label: "INVALID SAR SL", price: cur.l }];
   if (result.sarSlNow) return [{ date: cur.date, label: "SAR SL", price: cur.h }];
   if (result.freshSarNow) return [{ date: cur.date, label: "SAR", price: cur.l }];
@@ -2181,7 +2306,103 @@ export interface PostBarSl2Result {
  * of its own for `computePrimeTrendCheckpoints` to anchor against, needs
  * this exact same mechanism to expose its own 2025-06-03..2025-06-19 SAR
  * cycle at all). */
+// Per the user's own rules (2026-12-03) for a BAR-SL2-anchored ladder
+// (a RED2-anchored ladder is left exactly as postBarSl2RaceRaw gives it):
+//  - "Once BAR SL 2 is confirmed and RED 1 - RED 2 has completed in WTF
+//    then if SAR 2 after SAR does not confirm and BAR 1 - BAR 2 confirms
+//    in WTF than SAR - SAR 2 cannot occur below the earlier BAR SL 2" --
+//    after the first fresh WTF BAR 2 of this letter, this ladder's next
+//    SAR or SAR 2 is cut (with everything after it), and a SAR 2 dated
+//    after that BAR 2 no longer ends the cycle (raceTriggeredDate null):
+//    a new BAR SL 2 -> SAR -> SAR 2 is needed for that.
+//  - "If RED 2 - SAR or BAR SL 2 - SAR occurs than later INVALID SAR
+//    ENTRY SL should not occur" -- the first SAR of any NEWER anchor of
+//    this letter (a later RED2 or BAR SL2) ends this ladder quietly from
+//    that date on (an identical same-day SAR of this ladder itself is
+//    the same event, not a newer one).
+// Confirmed real-data (ICICIBANK.NS, letter F): BAR SL2(F.11) 03/11/2025,
+// BAR 2(F.12) 05/01/2026 -- the SAR 06/03/2026 / SAR 2 09/03/2026 belong
+// to RED2(F) 27/01/2026, not to F.11, and do not start the race; BAR
+// SL2(F.9) 06/01/2025's open INVALID SAR ENTRY (11/04/2025) ends at
+// RED2(F) 11/08/2025's first SAR 28/08/2025 instead of SL'ing 09/03/2026.
 export function postBarSl2Race(
+  dtfDays: Day[],
+  wtfTrace: WtfTraceEntry[],
+  inst: WtfInstance,
+  stage1ActiveAt?: (date: string) => boolean
+): PostBarSl2Result | null {
+  const raw = postBarSl2RaceRaw(dtfDays, wtfTrace, inst, stage1ActiveAt);
+  if (raw === null || inst.endEvent === null || !inst.endEvent.startsWith("BAR SL2(")) return raw;
+  const letter = inst.letter;
+  const esc = letter.replace(/[^A-Za-z0-9_]/g, "");
+  if (esc !== letter) return raw;
+  const bar2Pattern = new RegExp(`^BAR 2\\(${letter}(?:\\.\\d+)?\\)$`);
+  const red2Pattern = new RegExp(`^RED2\\(${letter}\\)$`);
+  const barSl2Pattern = new RegExp(`^BAR SL2\\(${letter}\\.\\d+\\)$`);
+  let killDate: string | null = null;
+  const newerAnchors: { date: string; low: number }[] = [];
+  for (const { day, events } of wtfTrace) {
+    if (day.date <= inst.endDate) continue;
+    if (killDate === null && events.some((e) => bar2Pattern.test(e))) killDate = day.date;
+    if (events.some((e) => red2Pattern.test(e) || barSl2Pattern.test(e))) newerAnchors.push({ date: day.date, low: day.l });
+  }
+  const ownSarDates = new Set(raw.checkpoints.filter((c) => c.label === "SAR").map((c) => c.date));
+  let supersedeDate: string | null = null;
+  for (const a of newerAnchors) {
+    const sar = firstSarAfterAnchor(dtfDays, a.date, a.low);
+    if (sar === null || ownSarDates.has(sar)) continue;
+    if (supersedeDate === null || sar < supersedeDate) supersedeDate = sar;
+  }
+  if (killDate === null && supersedeDate === null) return raw;
+  const cutIdx = raw.checkpoints.findIndex(
+    (c) =>
+      (supersedeDate !== null && c.date >= supersedeDate) ||
+      (killDate !== null && c.date > killDate && (c.label === "SAR" || c.label === "SAR 2"))
+  );
+  const checkpoints = cutIdx === -1 ? raw.checkpoints : raw.checkpoints.slice(0, cutIdx);
+  const rtd = raw.raceTriggeredDate;
+  const rtdValid = rtd !== null && (killDate === null || rtd <= killDate) && (supersedeDate === null || rtd < supersedeDate);
+  if (rtdValid || rtd === null) return { ...raw, checkpoints };
+  // The SAR 2 no longer counts: no race from this BAR SL2 -- the fresh
+  // BAR reform (if any) is reported the same way finish() reports it
+  // when no SAR 2 confirmed.
+  const freshBarPattern = new RegExp(`^BAR\\(${letter}\\.\\d+\\)$`);
+  let freshBarDate: string | null = null;
+  let freshBarLabel: string | null = null;
+  for (const { day, events } of wtfTrace) {
+    if (day.date <= inst.endDate) continue;
+    const hit = events.find((e) => freshBarPattern.test(e));
+    if (hit) {
+      freshBarDate = day.date;
+      freshBarLabel = hit.slice(4, -1);
+      break;
+    }
+  }
+  return {
+    ...raw,
+    checkpoints,
+    outcome: raw.outcome === "RACE_TRIGGERED" ? "STILL_WATCHING" : raw.outcome,
+    raceTriggeredDate: null,
+    raceTriggeredPrice: null,
+    freshBarDate,
+    freshBarLabel,
+  };
+}
+
+// The first plain SAR of an anchor's own ladder (same seek/ratchet shape
+// as postBarSl2RaceRaw's own first-SAR search, no Stage-1 display gate --
+// a SAR is a real price event either way).
+function firstSarAfterAnchor(dtfDays: Day[], anchorDate: string, anchorLow: number): string | null {
+  let ref = anchorLow;
+  for (const cur of dtfDays) {
+    if (cur.date <= anchorDate) continue;
+    if (slShape(cur, ref)) return cur.date;
+    if (cur.l < ref) ref = cur.l;
+  }
+  return null;
+}
+
+function postBarSl2RaceRaw(
   dtfDays: Day[],
   wtfTrace: WtfTraceEntry[],
   inst: WtfInstance,

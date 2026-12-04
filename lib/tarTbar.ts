@@ -117,7 +117,7 @@
 // there).
 
 import { THRESH, EPS, branchLabel, type Day, type HiddenEventLogEntry } from "./tzEngineWtf";
-import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
+import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, ReentryGate, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
 
 function bar1Shape(prev: Day, cur: Day): boolean {
   return cur.l >= prev.l && cur.h > prev.h && cur.h - prev.h >= THRESH - EPS && cur.c >= prev.h;
@@ -257,6 +257,10 @@ class LevelState {
   // "In nutshell: a NEW RED2 cycle, if completed, voids any PENDING BAR
   // THEORY entry/exit of the earlier cycle."
   redVoided = false;
+  // Re-entry rules (ENTRY SL 2, ratchet high, 3% rule) for TAR ENTRY and
+  // the nested BAR ENTRY -- see ReentryGate in primeTrend.ts.
+  tarGate = new ReentryGate();
+  nestedGate = new ReentryGate();
   // Last date on which TAR may NOT yet form (the governing RED2's SAR 2
   // date, when that SAR 2 came after this WTF BAR) -- see the window
   // loop's entriesFrom. null = no such wait.
@@ -581,6 +585,7 @@ function stepLevel(
       s.nestedHH = cur.h;
       s.nestedHHDate = cur.date;
       s.nestedMode = "BAR2_ACTIVE";
+      s.nestedGate.startChain(cur);
       // The nested tier2's own OPENING -- its eventual close already
       // gets a row (`nestedClosed`, side "BAR ENTRY"), but the opening
       // itself never had any exposure. Confirmed real-data (BSE.NS):
@@ -610,11 +615,13 @@ function stepLevel(
     // same candle as BAR2's SL or not, is what makes this a COMBINED
     // (permanently terminal) failure instead of a clean one.
     const bar1SlNow = isSl(cur, s.nestedBar1RefLow);
-    const bar2SlNow = isSl(cur, s.nestedBar2RefLow);
+    const bar2DeepSlNow = !isSl(cur, s.nestedBar2RefLow) && s.nestedGate.deepSl(cur);
+    const bar2SlNow = isSl(cur, s.nestedBar2RefLow) || bar2DeepSlNow;
     if (!bar1SlNow && cur.h > s.nestedBar1RefHigh) s.nestedBar1RefHigh = cur.h;
     if (!bar1SlNow && cur.l < s.nestedBar1RefLow) s.nestedBar1RefLow = cur.l;
     if (!bar2SlNow && cur.h > s.nestedBar2RefHigh) s.nestedBar2RefHigh = cur.h;
     if (!bar2SlNow && cur.l < s.nestedBar2RefLow) s.nestedBar2RefLow = cur.l;
+    if (!bar2SlNow) s.nestedGate.afterActiveDay(cur, s.nestedBar2RefLow);
     if (bar1SlNow) {
       // Combined: BAR1's own SL always means BAR2 (BAR ENTRY) is gone
       // too -- permanently terminal for this whole route, whatever
@@ -637,10 +644,11 @@ function stepLevel(
         exitType: "BAR ENTRY SL",
         entryDate: s.nestedEntryDate as string,
         entryPrice: s.nestedEntryPrice as number,
-        exitPrice: s.nestedBar2RefLow,
+        exitPrice: bar2DeepSlNow ? s.nestedGate.origSl : s.nestedBar2RefLow,
         hh: s.nestedHH,
         hhDate: s.nestedHHDate as string,
       };
+      s.nestedGate.onPlainSl(cur);
       s.nestedFrozenEntryRefHigh = s.nestedBar2RefHigh;
       s.nestedMode = "SEEK_NESTED_ENTRY_REACTIVATION";
     }
@@ -653,11 +661,11 @@ function stepLevel(
     if (!bar1SlNow && cur.l < s.nestedBar1RefLow) s.nestedBar1RefLow = cur.l;
     if (bar1SlNow) {
       s.nestedMode = "DONE";
-    } else if (!s.redVoided && breaksRef(prev, cur, prev.h)) {
-      // Next green, same as TAR ENTRY / INVALID SAR ENTRY / PRIME TREND
-      // BAR ENTRY -- per the user's own answer (2026-12-02): "Yes switch
-      // that too." nestedFrozenEntryRefHigh is still tracked below.
-      const nestedEntryPrice = prev.h + THRESH;
+    } else if (!s.redVoided && s.nestedGate.waitingDay(prev, cur) !== null) {
+      // Next green, or above the chain's ratchet high once ENTRY SL 2 or a
+      // failed reactivation has happened -- see ReentryGate (user's rules,
+      // 2026-12-03). nestedFrozenEntryRefHigh is still tracked below.
+      const nestedEntryPrice = s.nestedGate.lastEntryPrice;
       s.nestedBar2RefHigh = cur.h;
       s.nestedBar2RefLow = cur.l;
       s.nestedEntryDate = cur.date;
@@ -798,6 +806,7 @@ function stepLevel(
         s.rowHH = cur.h;
         s.rowHHDate = cur.date;
         s.everReachedTarEntry = true;
+        s.tarGate.startChain(cur);
         s.mode = "TAR_ENTRY_ACTIVE";
         opened = { price: entryPrice };
       }
@@ -809,12 +818,15 @@ function stepLevel(
       // alone (TAR surviving while TAR ENTRY alone fails -- TAR SL +
       // TBAR SL combined is handled by the unconditional block instead).
       trackHH(s, cur);
-      const tbarSlNow = isSl(cur, s.tbarRefLow);
+      const tbarDeepSlNow = !isSl(cur, s.tbarRefLow) && s.tarGate.deepSl(cur);
+      const tbarSlNow = isSl(cur, s.tbarRefLow) || tbarDeepSlNow;
       if (!tbarSlNow && cur.h > s.tbarRefHigh) s.tbarRefHigh = cur.h;
       if (!tbarSlNow && cur.l < s.tbarRefLow) s.tbarRefLow = cur.l;
+      if (!tbarSlNow) s.tarGate.afterActiveDay(cur, s.tbarRefLow);
       if (tbarSlNow) {
         s.topRef = Math.max(s.topRef, s.tbarRefHigh);
-        closed = { exitType: "TAR ENTRY SL", exitPrice: s.tbarRefLow };
+        closed = { exitType: "TAR ENTRY SL", exitPrice: tbarDeepSlNow ? s.tarGate.origSl : s.tbarRefLow };
+        s.tarGate.onPlainSl(cur);
         // Per the user's own rule: TAR ENTRY reactivates directly, one
         // step, next green, as long as TAR itself (not just TAR ENTRY)
         // stays intact. Can repeat any number of times (multiple TAR
@@ -865,8 +877,9 @@ function stepLevel(
       // TREND) SL / TAR ENTRY SL / BAR ENTRY SL OCCURS BUT STAGE 1 IS
       // STILL ALIVE, NEXT GREEN REACTIVATES THE STAGE 2") -- not above
       // the ratchet high. frozenTarEntryRefHigh is still tracked below.
-      if (!s.redVoided && breaksRef(prev, cur, prev.h)) {
-        const entryPrice = prev.h + THRESH;
+      const tarReEntryPrice = s.redVoided ? null : s.tarGate.waitingDay(prev, cur);
+      if (tarReEntryPrice !== null) {
+        const entryPrice = tarReEntryPrice;
         s.tbarRefHigh = cur.h;
         s.tbarRefLow = cur.l;
         s.rowHH = cur.h;
@@ -3177,6 +3190,48 @@ export function computeTarTbar(
       const key = `${older.letter}|${older.red2Date}`;
       const existing = supersededFrom.get(key);
       if (existing === undefined || newer.firstSarDate < existing) supersededFrom.set(key, newer.firstSarDate);
+    }
+  }
+  // Per the user's own rules (2026-12-03): a NEWER BAR SL2's own first
+  // SAR supersedes an older RED2 ladder of the same letter the same way a
+  // newer RED2's does ("If RED 2 - SAR or BAR SL 2 - SAR occurs than later
+  // INVALID SAR ENTRY SL should not occur"); and once a BAR SL2's own SAR
+  // 2 confirms, "Any earlier INVALID SAR ENTRY, OR BAR ENTRY, OR TAR ENTRY
+  // WILL BE TERMINATED ONCE SAR 2 CONFIRMS" -- every RED2 ladder of that
+  // letter formed before it ends there. A same-day SAR the RED2 ladder
+  // itself also fires is the same event, not a newer one.
+  {
+    const ownSarDates = new Map<string, Set<string>>();
+    for (const c of hiddenRed2SarCheckpointsUngated) {
+      if (c.label !== "SAR") continue;
+      const key = `${c.letter}|${c.red2Date}`;
+      const set = ownSarDates.get(key);
+      if (set) set.add(c.date);
+      else ownSarDates.set(key, new Set([c.date]));
+    }
+    const barSl2FirstSar = new Map<string, { letter: string; barSl2Date: string; date: string }>();
+    for (const c of barSl2SarCheckpoints) {
+      if (c.label !== "SAR" || barSl2FirstSar.has(c.barSl2Label)) continue;
+      barSl2FirstSar.set(c.barSl2Label, { letter: c.letter, barSl2Date: c.barSl2Date, date: c.date });
+    }
+    const groups = new Set(hiddenRed2SarCheckpointsUngated.map((c) => `${c.letter}|${c.red2Date}`));
+    for (const key of groups) {
+      const [letter, red2Date] = key.split("|");
+      let cut: string | null = null;
+      for (const f of barSl2FirstSar.values()) {
+        if (f.letter !== letter || f.barSl2Date <= red2Date || f.date <= red2Date) continue;
+        if (ownSarDates.get(key)?.has(f.date)) continue;
+        if (cut === null || f.date < cut) cut = f.date;
+      }
+      for (const w of letterLineageConcludedWindows) {
+        if (w.letter !== letter || w.sinceDate <= red2Date) continue;
+        // Strictly after the SAR 2 day itself.
+        const after = dtfDays.find((d) => d.date > w.sinceDate)?.date ?? null;
+        if (after !== null && (cut === null || after < cut)) cut = after;
+      }
+      if (cut === null) continue;
+      const existing = supersededFrom.get(key);
+      if (existing === undefined || cut < existing) supersededFrom.set(key, cut);
     }
   }
   const hiddenRed2SarCheckpoints = hiddenRed2SarCheckpointsUngated
