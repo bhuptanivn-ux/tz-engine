@@ -1168,13 +1168,15 @@ function simulateWindow(
   stage1ActiveAt?: (date: string) => boolean,
   sarExitAt?: (date: string) => number | null,
   voidFrom?: string | null,
-  entriesFrom?: string | null
+  entriesFrom?: string | null,
+  openNestedOut?: { entryDate: string; entryPrice: number; hh: number; hhDate: string }[],
+  tailSarExitAt?: (date: string) => number | null
 ): TarTbarLiveStatus[] {
   const liveStatuses: TarTbarLiveStatus[] = [];
   const s = new LevelState(formationHigh);
   s.entriesFrom = entriesFrom ?? null;
 
-  for (let i = startIdx; i < endIdxExclusive; i++) {
+  const stepDay = (i: number, sarFn: ((date: string) => number | null) | undefined): void => {
     const prev = dtfDays[i - 1];
     const cur = dtfDays[i];
     // Per the user's own rule: "if TZ BUY is not active no BAR THEORY
@@ -1187,7 +1189,7 @@ function simulateWindow(
     // untouched once TZ BUY reactivates. `prev`/`cur` still advance
     // normally day by day so the breakout-shape comparisons never see a
     // false adjacency gap when it resumes.
-    if (stage1ActiveAt !== undefined && !stage1ActiveAt(cur.date)) continue;
+    if (stage1ActiveAt !== undefined && !stage1ActiveAt(cur.date)) return;
     // Per the user's own rule (11/11/2026, reconfirmed 2026-11-29): once a
     // NEW WEEKLY RED1 -> RED2 completes after this WTF BAR, this BAR's own
     // PENDING entries cannot form or reactivate any more; an already-open
@@ -1196,7 +1198,7 @@ function simulateWindow(
     // OF EARLIER BAR THEORY CYCLE"). Counted from the first daily candle
     // after that RED2's weekly candle closes.
     if (voidFrom && cur.date >= voidFrom) s.redVoided = true;
-    const sarExitPrice = sarExitAt ? sarExitAt(cur.date) : null;
+    const sarExitPrice = sarFn ? sarFn(cur.date) : null;
     const { opened, closed, nestedClosed } = stepLevel(s, prev, cur, sarExitPrice);
     if (opened) {
       s.rowEntryDate = cur.date;
@@ -1233,6 +1235,27 @@ function simulateWindow(
         highestHighDate: nestedClosed.hhDate,
       });
     }
+  };
+  for (let i = startIdx; i < endIdxExclusive; i++) stepDay(i, sarExitAt);
+
+  // Per the user's own rule (2026-12-05): an open entry (TAR ENTRY or the
+  // nested BAR ENTRY) exits only by its own SL or once RED 1 - RED 2 - SAR
+  // confirms -- a fresh WTF BAR taking over new entries does not close it.
+  // So, when this BAR's tracking ends because a new WTF BAR formed, the
+  // still-open entry keeps being followed (its own SL, or the next SAR of
+  // this letter), with nothing new forming or reactivating. Its TAR/RED
+  // checkpoints from this stretch are not recorded. Confirmed real-data
+  // (ICICIBANK.NS, window F.3): BAR ENTRY 04/07/2022, new BAR(F.4)
+  // 03/10/2022.
+  if (tailSarExitAt && endIdxExclusive < dtfDays.length && !s.sarKilled && (s.mode === "TAR_ENTRY_ACTIVE" || s.nestedMode === "BAR2_ACTIVE")) {
+    s.redVoided = true;
+    const checkpointsKept = s.checkpoints.length;
+    for (let i = endIdxExclusive; i < dtfDays.length; i++) {
+      if (s.sarKilled || (s.mode !== "TAR_ENTRY_ACTIVE" && s.nestedMode !== "BAR2_ACTIVE")) break;
+      if (s.mode !== "TAR_ENTRY_ACTIVE") s.mode = "DONE";
+      stepDay(i, tailSarExitAt);
+    }
+    s.checkpoints.length = checkpointsKept;
   }
 
   // Window ended -- report still-open row/live status, if any.
@@ -1258,6 +1281,13 @@ function simulateWindow(
       highestHigh: null,
       highestHighDate: null,
     });
+  }
+
+  // The nested BAR ENTRY still open when the window ends (a fresh "new
+  // BAR" took over) -- reported so the caller can close it at its real
+  // later exit, the same way a still-open TAR ENTRY is.
+  if (openNestedOut && s.nestedMode === "BAR2_ACTIVE" && s.nestedEntryDate !== null) {
+    openNestedOut.push({ entryDate: s.nestedEntryDate, entryPrice: s.nestedEntryPrice as number, hh: s.nestedHH, hhDate: s.nestedHHDate as string });
   }
 
   if (checkpointsOut) {
@@ -2281,29 +2311,6 @@ function findReinterpretedWindows(
   // to accept a "RED2(" endEvent too).
   const hiddenRed2SarCheckpoints: { letter: string; date: string; label: string; price: number; red2Date: string }[] = [];
   const firstSarByGroup: { letter: string; red2Date: string; firstSarDate: string }[] = [];
-  // First SAR of a WTF RED2's own (uncut) SAR ladder, memoised -- used by
-  // the fresh-RED2 kill below (step 5 exception).
-  const firstSarMemo = new Map<string, string | null>();
-  function firstSarOfRed2(letter: string, red2Date: string): string | null {
-    const key = `${letter}|${red2Date}`;
-    if (firstSarMemo.has(key)) return firstSarMemo.get(key) as string | null;
-    let result: string | null = null;
-    const day = wtfDays.find((d) => d.date === red2Date);
-    if (day !== undefined) {
-      const r = postBarSl2Race(dtfDays, wtfTrace, {
-        family: "TZ BUY 2",
-        letter,
-        formationDate: wtfDays[0].date,
-        endDate: red2Date,
-        endEvent: `RED2(${letter})`,
-        endPrice: day.l,
-      }, stage1ActiveAtFor(letter));
-      const sar = r?.checkpoints.find((c) => c.label === "SAR");
-      result = sar !== undefined ? sar.date : null;
-    }
-    firstSarMemo.set(key, result);
-    return result;
-  }
   for (const e of hiddenEventLog) {
     if (e.event !== "RED2") continue;
     // A RED2 that itself forms while this SAME letter's own lineage is
@@ -2387,27 +2394,31 @@ function findReinterpretedWindows(
     // (independently confirming its OWN SAR 2 on 2024-07-09), so by
     // 2024-09-16 the 2024-01-23 chain is dead, not dormant; that
     // reactivation must never show.
+    // Per the user's own rule (2026-12-05): "IF RED 1 - RED 2 - SAR - WTF
+    // BAR - WTF BAR 2 - RED 1 - RED 2 CONFIRMS THEN ONLY INVALID SAR cannot
+    // occur" -- a bare WTF BAR -> BAR SL -> BAR re-form keeps this ladder
+    // alive; only a new RED2 formed after a WTF BAR 2 ends it.
     let freshRed2KillDate: string | null = null;
     for (const h of hiddenEventLog) {
       if (h.event !== "RED2" || h.letter !== e.letter || h.date <= e.date) continue;
+      if (bar2KillDate === null || bar2KillDate >= h.date) continue;
       if (freshRed2KillDate === null || h.date < freshRed2KillDate) freshRed2KillDate = h.date;
     }
-    // Per the user's own rule (2026-11-29, step 5): "later if WTF RED 1 -
-    // RED 2 confirms and WTF BAR occurs without SAR, IN THIS CASE INVALID
-    // SAR - INVALID SAR ENTRY can occur above the earlier SAR OR INVALID
-    // SAR OR INVALID SAR ENTRY RATCHET high ... This exception stays unless
-    // new RED 1- RED 2 - SAR confirms." The fresh RED2 still cuts this
-    // ladder at once; but if a WTF BAR (same letter) then forms BEFORE any
-    // later RED2's own first SAR, this ladder's events are allowed again
-    // from that BAR until that SAR (reopenFrom .. reopenUntil, exclusive).
+    // Per the user's own rules (2026-12-05/06): once BAR -> BAR 2 -> a new
+    // RED 1 -> RED 2 has completed after this RED2, its ladder is cut at the
+    // new RED2 -- a re-armed SAR of this ladder cannot give INVALID SAR /
+    // INVALID SAR ENTRY any more. "HOWEVER, BAR THEORY CAN OCCUR FOR NEW BAR
+    // AND INVALID SAR CAN OCCUR ABOVE THE RATCHET HIGH OF THE LATEST INVALID
+    // SAR OR INVALID SAR ENTRY BEFORE THE RED 2 CONFIRMED ... SO BAR THEORY
+    // OR INVALID SAR WHICH CONFIRMS FIRST." So, from the first WTF BAR after
+    // the new RED2, this ladder comes back only at an INVALID SAR whose day
+    // clears that ratchet high (high by the threshold, close above it); a
+    // newer RED2's own SAR still ends it (supersededFrom, computeTarTbar).
+    // Confirmed real-data (ICICIBANK.NS, letter F): after RED2 03/11/2025
+    // the ratchet high is 1445 (INVALID SAR ENTRY 16/10/2025), so INVALID
+    // SAR 11/11/2025 (1360.40) and 06/01/2026 (1413.60) do not come back.
     let reopenFrom: string | null = null;
-    let reopenUntil: string | null = null;
     if (freshRed2KillDate !== null) {
-      for (const h of hiddenEventLog) {
-        if (h.event !== "RED2" || h.letter !== e.letter || h.date <= e.date) continue;
-        const hSar = firstSarOfRed2(h.letter, h.date);
-        if (hSar !== null && (reopenUntil === null || hSar < reopenUntil)) reopenUntil = hSar;
-      }
       const barPattern = new RegExp(`^BAR\\(${e.letter}(?:\\.\\d+)?\\)$`);
       for (const entry of wtfTrace) {
         if (entry.day.date <= freshRed2KillDate) continue;
@@ -2417,7 +2428,6 @@ function findReinterpretedWindows(
         if (h.event !== "BAR" || h.letter !== e.letter || h.date <= freshRed2KillDate) continue;
         if (reopenFrom === null || h.date < reopenFrom) reopenFrom = h.date;
       }
-      if (reopenFrom !== null && reopenUntil !== null && reopenFrom >= reopenUntil) reopenFrom = null;
     }
     // Inclusive of killDate itself -- that WTF week's own decisive
     // daily breakout is what CONFIRMS the BAR 2, so excluding it too
@@ -2504,12 +2514,32 @@ function findReinterpretedWindows(
         return true; // nothing was open at the kill date -- cut the very first thing after it
       });
       if (cutIdx !== -1) {
-        const kept = checkpoints.slice(0, cutIdx);
-        const reopened =
-          reopenFrom === null
-            ? []
-            : checkpoints.slice(cutIdx).filter((c) => c.date >= (reopenFrom as string) && (reopenUntil === null || c.date < reopenUntil));
-        checkpoints = [...kept, ...reopened];
+        // The ratchet high of the latest INVALID SAR (and its INVALID SAR
+        // ENTRY, if one followed) as it stood when the new RED2's week
+        // closed.
+        const red2WeekEnd = wtfDays.find((d) => d.date > (freshRed2KillDate as string))?.date ?? "9999-12-31";
+        const before = fullResult.checkpoints.filter((c) => c.date < red2WeekEnd);
+        let lastInvalidSarIdx = -1;
+        before.forEach((c, i) => { if (c.label === "INVALID SAR") lastInvalidSarIdx = i; });
+        let ratchetHigh: number | null = null;
+        if (lastInvalidSarIdx !== -1) {
+          for (const c of before.slice(lastInvalidSarIdx)) {
+            if (c.label === "INVALID SAR" || c.label === "INVALID SAR HH" || c.label === "INVALID SAR ENTRY" || c.label === "INVALID SAR ENTRY HH") {
+              if (ratchetHigh === null || c.price > ratchetHigh) ratchetHigh = c.price;
+            }
+          }
+        }
+        let reopened: typeof checkpoints = [];
+        if (reopenFrom !== null && ratchetHigh !== null) {
+          const rh = ratchetHigh;
+          const startIdx = fullResult.checkpoints.findIndex((c) => {
+            if (c.date < (reopenFrom as string) || c.date < red2WeekEnd || c.label !== "INVALID SAR") return false;
+            const day = dtfDays.find((d) => d.date === c.date);
+            return day !== undefined && day.h - rh >= THRESH - EPS && day.c > rh;
+          });
+          if (startIdx !== -1) reopened = fullResult.checkpoints.slice(startIdx);
+        }
+        checkpoints = [...checkpoints.slice(0, cutIdx), ...reopened];
       }
     }
     const sarResult = { ...fullResult, checkpoints };
@@ -2964,10 +2994,20 @@ export function computeTarTbar(
     return next ?? "9999-12-31";
   }
   const openTarEntryUntilByLetter = new Map<string, string | null>();
+  const openNested: { entryDate: string; entryPrice: number; hh: number; hhDate: string }[] = [];
+  // PRIME TREND's own entries (BAR ENTRY, INVALID SAR ENTRY), per letter,
+  // for the "no active entry" condition of the user's rule 2 below.
+  const primeTrendEntries = computePrimeTrend(wtfDays, dtfDays).map((r) => ({
+    letter: r.letter,
+    entryDate: r.entryDate,
+    exitDate: r.exitDate as string | null,
+  }));
+  function primeTrendEntryOpenAt(letter: string, date: string): boolean {
+    return primeTrendEntries.some((r) => r.letter === letter && r.entryDate <= date && (r.exitDate === null || date < r.exitDate));
+  }
   for (const w of windows) {
     const gateLetter = w.wtfLabel.split(".")[0];
     const governingRed2 = governingRed2For(gateLetter, w.formationDate);
-    const governingSar2Date = governingRed2 !== null ? sar2DateByRed2Group.get(`${gateLetter}|${governingRed2}`) : undefined;
     // Per the user's own rule (2026-11-29): "SAR - SAR 2 cannot come once
     // BAR 1 - BAR 2 is confirmed after WTF RED 1 - RED 2. However, SAR -
     // SAR 2 can occur after the BARE BAR. SAR 2 once confirmed before the
@@ -2976,8 +3016,26 @@ export function computeTarTbar(
     // WTF BAR's own formation (a SAR 2 after a BAR 2 cannot exist -- the
     // RED 2 ladder's BAR-2 kill already stops it). When it comes after,
     // TAR cannot form until the day after that SAR 2 (entriesFrom).
-    if (governingSar2Date === undefined) continue;
-    const entriesFrom = governingSar2Date >= w.formationDate ? governingSar2Date : null;
+    // Per the user's own rules (2026-12-05): "Once NEW RED 1 - RED 2 has
+    // confirmed without any SAR and earlier INVALID SAR has been
+    // deactivated and there is no active entry than TAR and BAR theory can
+    // occur after the new WTF BAR" and "In case any new RED 1 - RED 2
+    // confirms with any SAR than INVALID SAR AND INVALID SAR ENTRY ALONG
+    // WITH BAR THEORY can occur again" -- the governing RED2 no longer
+    // needs its own SAR 2 for this window to be eligible. Confirmed
+    // real-data (ICICIBANK.NS, letter F): BAR(F.10) 27/01/2025 (TAR
+    // 04/02/2025 ... BAR ENTRY 17/03/2025) and BAR(F.12) 10/11/2025.
+    // Per the user's own rule (2026-12-05): "SAR 2 has no value now. BAR
+    // THEORY SHOULD BE ALLOWED AFTER SAR IT SELF" -- no waiting for the
+    // governing RED2's SAR 2 any more (this replaces the 2026-11-29 wait).
+    // Confirmed real-data (ICICIBANK.NS): BAR(F.12) 02/02/2026 -> TAR
+    // 12/02/2026, before RED2 27/01/2026's SAR 2 (09/03/2026).
+    const entriesFrom: string | null = null;
+    // "...and there is no active entry": a fresh WTF BAR gets BAR THEORY
+    // only while no PRIME TREND entry of this letter is still open (an open
+    // TAR ENTRY / BAR ENTRY of BAR THEORY is the openTarEntryUntilByLetter
+    // gate just below).
+    if (primeTrendEntryOpenAt(gateLetter, w.formationDate)) continue;
     const openUntil = openTarEntryUntilByLetter.get(gateLetter);
     if (openUntil !== undefined && (openUntil === null || w.formationDate < openUntil)) continue;
     // Window-level eligibility gate, per the user's own correction: "We
@@ -3042,10 +3100,42 @@ export function computeTarTbar(
       eligibleAt,
       sarExitAtFor(w.wtfLabel, w.formationDate, w.endDate),
       weeklyRed2VoidFrom(gateLetter, w.formationDate),
-      entriesFrom
+      entriesFrom,
+      openNested,
+      w.endReason === "new BAR" ? sarExitAtFor(w.wtfLabel, w.formationDate, null) : undefined
     );
     const activeIntervals = markBarTheoryDisplaySides(results.slice(resultsBefore), barTheoryCheckpoints.slice(checkpointsBefore), windowLive);
     for (const iv of activeIntervals) barTheoryActiveWindows.push({ wtfLabel: w.wtfLabel, ...iv });
+    // A nested BAR ENTRY left open by a "new BAR" ending exits at the next
+    // SAR of this letter -- the same rule the still-open TAR ENTRY below
+    // follows ("SAR is actually exit for any PRIME TREND theory or BAR
+    // theory entry"). Confirmed real-data (ICICIBANK.NS, window F.3): BAR
+    // ENTRY 04/07/2022, window ended by BAR(F.4) 03/10/2022, SAR 06/01/2023.
+    // Until then it counts as an open BAR THEORY entry for later windows.
+    for (const o of openNested.splice(0)) {
+      const laterSar = (sarExitsByLetter.get(gateLetter) ?? []).find((x) => x.date > o.entryDate);
+      const cp = barTheoryCheckpoints
+        .slice(checkpointsBefore)
+        .find((c) => c.label === "BAR ENTRY" && c.date === o.entryDate);
+      if (laterSar !== undefined) {
+        results.push({
+          wtfLabel: w.wtfLabel,
+          wtfFormationDate: w.formationDate,
+          side: "BAR ENTRY",
+          entryDate: o.entryDate,
+          entryPrice: o.entryPrice,
+          exitType: "BAR EXIT",
+          exitDate: laterSar.date,
+          exitPrice: laterSar.price,
+          highestHigh: o.hh,
+          highestHighDate: o.hhDate,
+          displaySuppressed: cp?.displaySuppressed ?? false,
+        });
+      }
+      const until = laterSar !== undefined ? laterSar.date : null;
+      const prevUntil = openTarEntryUntilByLetter.get(gateLetter);
+      if (prevUntil === undefined || (prevUntil !== null && (until === null || until > prevUntil))) openTarEntryUntilByLetter.set(gateLetter, until);
+    }
     // Feed THIS window's own TAR ENTRY open/close status into the
     // gate above, for whatever LATER window (same letter) comes next.
     // A within-window close (results) already correctly reflects a
@@ -3053,9 +3143,20 @@ export function computeTarTbar(
     // own sarExitAtFor); one that falls AFTER this window's own bound
     // is picked up here via the same unbounded `sarExitsByLetter` the
     // later live-widening pass below also uses.
-    const thisWindowTarEntry = results.slice(resultsBefore).find((r) => r.side === "TAR ENTRY");
+    // The LATEST TAR ENTRY of this window (a reactivation after an SL is a
+    // later row) decides how long it stays open.
+    const thisWindowTarEntry = results
+      .slice(resultsBefore)
+      .filter((r) => r.side === "TAR ENTRY")
+      .sort((a, b) => (a.entryDate < b.entryDate ? -1 : a.entryDate > b.entryDate ? 1 : 0))
+      .pop();
     const thisWindowTarEntryLive = windowLive.find((l) => l.side === "TAR ENTRY");
-    if (thisWindowTarEntry !== undefined) {
+    // A TAR ENTRY that SL'd and then reactivated is still open: its live
+    // (latest) state wins over the earlier closed row. Confirmed real-data
+    // (ICICIBANK.NS, window F.5): TAR ENTRY 03/04/2023, SL 10/04/2023,
+    // reactivated 12/04/2023 and open until the SAR of 13/01/2025 -- no
+    // new BAR THEORY entry for F.6 .. F.9 in between.
+    if (thisWindowTarEntry !== undefined && thisWindowTarEntryLive === undefined) {
       openTarEntryUntilByLetter.set(gateLetter, thisWindowTarEntry.exitDate);
     } else if (thisWindowTarEntryLive !== undefined) {
       const laterSar = (sarExitsByLetter.get(gateLetter) ?? []).find((s) => s.date > thisWindowTarEntryLive.since);

@@ -358,8 +358,13 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
   // before INVALID SAR 05/01 / INVALID SAR ENTRY 10/01/2022, so TAR ENTRY
   // and its SL (14/02/2022) show and that INVALID SAR episode is backend.
   const tarEntryIntervals: { wtfLabel: string; letter: string; entry: string; exit: string | null }[] = [];
+  // Per the user's own answer (2026-12-05): BAR THEORY's nested BAR ENTRY
+  // counts too ("First entry wins, for BAR ENTRY too? YES"). Confirmed
+  // real-data (ICICIBANK.NS, window F.10): BAR ENTRY 17/03/2025 comes
+  // before INVALID SAR 18/03 / INVALID SAR ENTRY 20/03/2025, so BAR ENTRY
+  // and its exit (28/08/2025) show and that INVALID SAR episode is backend.
   for (const r of ctt.results) {
-    if (r.side === "TAR ENTRY" && !r.displaySuppressed)
+    if ((r.side === "TAR ENTRY" || r.side === "BAR ENTRY") && !r.displaySuppressed)
       tarEntryIntervals.push({ wtfLabel: r.wtfLabel, letter: r.wtfLabel.split(".")[0], entry: r.entryDate, exit: r.exitDate });
   }
   for (const l of ctt.live) {
@@ -395,8 +400,34 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
   // real-data (ICICIBANK.NS, window F.11): INVALID SAR ENTRY 16/10/2025
   // first; TAR ENTRY SL(F.11) 20/10/2025 and RED1/TAR SL(F.11) 21/10/2025
   // stay at the backend (INVALID SAR ENTRY SL 20/10, INVALID SAR SL 21/10).
-  function invalidSarSideUntil(w: { letter: string; red2Date: string; untilDate: string | null }): string | null {
-    if (w.untilDate === null) return null;
+  // A newer SAR of the same letter (any other RED2 / BAR SL2 ladder) ends
+  // an older ladder for good -- per the user's own rule (2026-12-03): "If
+  // RED 2 - SAR or BAR SL 2 - SAR occurs than later INVALID SAR ENTRY SL
+  // should not occur" -- so the INVALID SAR side of that older ladder also
+  // lasts only up to and including that SAR day.
+  const sarDatesByLetter = new Map<string, { date: string; anchor: string }[]>();
+  for (const c of ctt.hiddenRed2SarCheckpoints) {
+    if (c.label !== "SAR") continue;
+    const list = sarDatesByLetter.get(c.letter) ?? [];
+    list.push({ date: c.date, anchor: c.red2Date });
+    sarDatesByLetter.set(c.letter, list);
+  }
+  for (const c of ctt.barSl2SarCheckpoints) {
+    if (c.label !== "SAR") continue;
+    const list = sarDatesByLetter.get(c.letter) ?? [];
+    list.push({ date: c.date, anchor: c.barSl2Date });
+    sarDatesByLetter.set(c.letter, list);
+  }
+  function newerSarAfter(letter: string, anchor: string, after: string): string | null {
+    let best: string | null = null;
+    for (const s of sarDatesByLetter.get(letter) ?? []) {
+      if (s.anchor <= anchor || s.date <= after) continue;
+      if (best === null || s.date < best) best = s.date;
+    }
+    return best;
+  }
+  function invalidSarSideUntil(w: { letter: string; red2Date: string; sinceDate: string; untilDate: string | null }): string | null {
+    if (w.untilDate === null) return newerSarAfter(w.letter, w.red2Date, w.sinceDate);
     let sl: string | null = null;
     for (const c of ctt.hiddenRed2SarCheckpoints) {
       if (c.letter !== w.letter || c.red2Date !== w.red2Date || c.label !== "INVALID SAR SL" || c.date < w.untilDate) continue;
@@ -408,6 +439,9 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
       .filter((x) => x.letter === w.letter && x.red2Date === w.red2Date && x.sinceDate > (w.untilDate as string))
       .map((x) => x.sinceDate)
       .sort()[0];
+    // No SL of its own: the INVALID SAR lived on until a newer SAR ended
+    // this ladder (or the next INVALID SAR ENTRY, whichever is first).
+    if (sl === null) sl = newerSarAfter(w.letter, w.red2Date, w.untilDate as string);
     if (sl === null) return nextEntry !== undefined && nextEntry < (w.untilDate as string) ? nextEntry : w.untilDate;
     return nextEntry !== undefined && nextEntry < sl ? nextEntry : sl;
   }
@@ -420,7 +454,7 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
         w.letter === letter &&
         w.red2Date === red2Date &&
         date >= w.sinceDate &&
-        (w.untilDate === null || date <= (invalidSarSideUntil(w) as string)) &&
+        (invalidSarSideUntil(w) === null || date <= (invalidSarSideUntil(w) as string)) &&
         // ...unless this window's own TAR ENTRY was already open first.
         !tarFirstIntervals.some((i) => i.wtfLabel === wtfLabel && i.entry < w.sinceDate && (i.exit === null || i.exit >= w.sinceDate))
     );
@@ -450,6 +484,25 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     // route goes on to be the one with its own entry/exit row (e.g.
     // 2006-07-31 TAR -> 2006-08-08 TAR ENTRY, ICICIBANK letter C).
     if (barTheorySuppressedByInvalidSar(cp.wtfLabel, cp.date)) continue;
+    // Per the user's own rule (2026-12-05): a TAR that re-forms after a
+    // bare TAR SL while this window's BAR ENTRY (the side holding front
+    // status) is open is recorded at the backend, with its own TAR SL.
+    // Confirmed real-data (ICICIBANK.NS): TAR(F.10) 18/03/2025 after BAR
+    // ENTRY(F.10) 17/03/2025; TAR(F.12) 06/01/2026 and its TAR SL
+    // 21/01/2026 after BAR ENTRY(F.12) 05/01/2026.
+    if (
+      (cp.label === "TAR" || cp.label === "TAR SL") &&
+      cp.displaySuppressed &&
+      ctt.results.some(
+        (r) =>
+          r.side === "BAR ENTRY" &&
+          !r.displaySuppressed &&
+          r.wtfLabel === cp.wtfLabel &&
+          r.entryDate < cp.date &&
+          (r.exitType === "still open" || cp.date <= r.exitDate)
+      )
+    )
+      continue;
     addDtf(cp.date, `${cp.label} (BAR THEORY, ${cp.wtfLabel})`);
   }
   for (const cp of ctt.hiddenRed2SarCheckpoints) {
