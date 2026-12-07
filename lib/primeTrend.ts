@@ -800,6 +800,14 @@ type InvalidSarMode = "SEEK_INVALID" | "INVALID_SAR_ACTIVE" | "SEEK_REFORM" | "E
 export class InvalidSarState {
   mode: InvalidSarMode = "SEEK_INVALID";
   entryGate = new ReentryGate();
+  // Highest ratchet high of this INVALID SAR's own INVALID SAR ENTRY chain
+  // (every activation and every wait for reactivation) -- a later INVALID
+  // SAR re-form must clear it. Per the user's own rule (2026-12-07):
+  // "INVALID SAR occurs above the previous INVALID SAR ENTRY RATCHET HIGH".
+  // Confirmed real-data (WOCKPHARMA): INVALID SAR ENTRY 22/06/2006, ratchet
+  // high 367.59 on 29/06/2006, reactivated 13/07, both SLs 18/07/2006 --
+  // the re-formed INVALID SAR is 07/09/2006, not 21/08 or 05/09/2006.
+  entryChainHigh = 0;
   refHigh: number;
   refLow: number;
   frozenEntryRefHigh = 0;
@@ -1092,6 +1100,7 @@ function stepInvalidSar(
         s.rowHHDate = cur.date;
         s.mode = "ENTRY_ACTIVE";
         s.entryGate.startChain(cur);
+        s.entryChainHigh = cur.h;
         opened = { price: entryPrice };
         break;
       }
@@ -1211,6 +1220,7 @@ function stepInvalidSar(
       if (!slNow && cur.h > s.refHigh && cur.h - s.refHigh >= ANY) s.refHigh = cur.h;
       if (!slNow && cur.l < s.refLow) s.refLow = cur.l;
       if (!slNow) s.entryGate.afterActiveDay(cur, s.refLow);
+      if (s.refHigh > s.entryChainHigh) s.entryChainHigh = s.refHigh;
       // Per the user's own rule: INVALID SAR's OWN reference low keeps
       // ratcheting to every new lower low that closes back above it, while
       // ENTRY is active too -- not frozen at ENTRY's escalation. Confirmed
@@ -1237,6 +1247,7 @@ function stepInvalidSar(
         // breaks both 1412.20 references -- no reactivation may follow.
         if (slShape(cur, s.invalidSarOwnRefLow)) {
           s.reformFloor = cur.l;
+          s.refHigh = Math.max(s.refHigh, s.entryChainHigh);
           s.mode = "SEEK_REFORM";
           invalidSarSlNow = true;
         }
@@ -1312,8 +1323,10 @@ function stepInvalidSar(
       if (!slNow && cur.h > s.frozenEntryRefHigh && cur.h - s.frozenEntryRefHigh >= ANY) {
         s.frozenEntryRefHigh = cur.h;
       }
+      if (s.frozenEntryRefHigh > s.entryChainHigh) s.entryChainHigh = s.frozenEntryRefHigh;
       if (slNow) {
         s.reformFloor = cur.l;
+        s.refHigh = Math.max(s.refHigh, s.entryChainHigh);
         s.mode = "SEEK_REFORM";
         invalidSarSlNow = true;
       }
