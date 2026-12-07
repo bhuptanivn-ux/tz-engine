@@ -3991,6 +3991,7 @@ function intersectIntervalMaps(
  * after 2003-09-26, so that side never restricts anything there. */
 export function barEntryActiveIntervals(wtfRows: OhlcRow[], dtfRows: OhlcRow[], wtfTraceOverride?: WtfTraceEntry[]): Map<string, { sinceDate: string; untilDate: string | null }[]> {
   const results = computePrimeTrend(wtfRows, dtfRows, undefined, wtfTraceOverride);
+  const termTrace = prepare(wtfRows, dtfRows, wtfTraceOverride).wtfTrace;
 
   // The post-SAR watch's own active/inactive cycle, per letter -- "BAR
   // ENTRY SL"/"BAR SL" end an active cycle, "BAR ENTRY" (a reactivation)
@@ -4031,13 +4032,23 @@ export function barEntryActiveIntervals(wtfRows: OhlcRow[], dtfRows: OhlcRow[], 
     // DTF SAR -- the post-SAR watch takes over from here, continuing
     // this same anchor's own active/inactive cycle for as long as it
     // keeps happening (not just a single, one-shot SL).
-    const events = postSarEventsByLetter.get(r.letter) ?? [];
+    // ...but never past this letter's own TZ GREEN SL: per the user's own
+    // rule (2026-12-07), "Once TZ GREEN SL triggers everything later is
+    // gone" -- a later cycle reusing the same letter must not inherit this
+    // cycle's PRIME TREND. Confirmed real-data (WOCKPHARMA, letter A): BAR
+    // ENTRY 25/11/2003 exits at SAR 27/10/2005; TZ GREEN SL(A) 27/10/2008
+    // ends that cycle; the new A cycle (TZ GREEN 01/12/2008) had no PRIME
+    // TREND after its own BAR ENTRY SL of 26/10/2009.
+    const greenSl = new RegExp(`^TZ GREEN SL\\((?:[A-Z]+/)*${r.letter}(?:/[A-Z]+)*\\)$`);
+    const termEntry = termTrace.find((t) => t.day.date > r.exitDate && t.events.some((e) => greenSl.test(e)));
+    const termDate = termEntry ? termEntry.day.date : null;
+    const events = (postSarEventsByLetter.get(r.letter) ?? []).filter((e) => termDate === null || e.date < termDate);
     let cycleStart = r.entryDate;
     let searchFrom = r.exitDate;
     for (;;) {
       const inactiveEvt = events.find((e) => !e.active && e.date > searchFrom);
       if (!inactiveEvt) {
-        addInterval(r.letter, { sinceDate: cycleStart, untilDate: null });
+        addInterval(r.letter, { sinceDate: cycleStart, untilDate: termDate });
         break;
       }
       addInterval(r.letter, { sinceDate: cycleStart, untilDate: inactiveEvt.date });
