@@ -1926,6 +1926,24 @@ function findReinterpretedWindows(
             break;
           }
         }
+        // Per the user's own rule (2026-12-07): after BAR SL 2 -> SAR -> SAR
+        // 2 the cycle is only halted (REAR is still possible); it is
+        // completely terminated once its own TZ GREEN SL triggers. From
+        // that TZ GREEN SL on, the letter is free and its next TZ GREEN is
+        // a genuinely new cycle of the same letter. Confirmed real-data
+        // (WOCKPHARMA, letter A): SAR 2 24/06/2008, TZ BUY 2 SL(A)
+        // 06/10/2008, TZ GREEN SL(A) 27/10/2008, TZ GREEN(A) 01/12/2008.
+        {
+          const greenSl = new RegExp(`^TZ GREEN SL\\((?:[A-Z]+/)*${letter}(?:/[A-Z]+)*\\)$`);
+          for (const entry of wtfTrace) {
+            if (entry.day.date <= cur.sar2Date) continue;
+            if (until !== null && entry.day.date >= until) break;
+            if (entry.events.some((e) => greenSl.test(e))) {
+              until = entry.day.date;
+              break;
+            }
+          }
+        }
         letterLineageConcludedWindows.push({ letter, sinceDate: cur.sar2Date, untilDate: until });
         i = nextIdx === -1 ? list.length : nextIdx;
       }

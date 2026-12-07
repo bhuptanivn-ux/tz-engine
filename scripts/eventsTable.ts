@@ -206,7 +206,11 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
       // mechanism exists to let back through. Confirmed real-data
       // (ICICIBANK.NS, letter C): REAR(C) 2010-04-05 / REAR SL(C)
       // 2010-04-12 must not be dropped here.
-      if (!ev.startsWith("REAR") && !ev.startsWith("RED(")) {
+      // The letter's own base-tier SLs (TZ BUY 2 SL, TZ BUY SL, TZ GREEN
+      // SL) are kept too -- per the user's own rule (2026-12-07) they are
+      // the major events that terminate the halted cycle. Confirmed
+      // real-data (WOCKPHARMA): TZ BUY 2 SL(A) 06/10/2008.
+      if (!ev.startsWith("REAR") && !ev.startsWith("RED(") && !/^(TZ BUY 2 SL|TZ BUY SL|TZ GREEN SL)\(/.test(ev)) {
         const concluded = ctt.letterLineageConcludedWindows.some(
           (c) => c.letter === letter && date >= c.sinceDate && (c.untilDate === null || date < c.untilDate)
         );
