@@ -1016,7 +1016,13 @@ function markBarTheoryDisplaySides(
       // Confirmed real-data (ICICIBANK.NS, window F.5): TAR ENTRY SL
       // 10/04/2023, TAR ENTRY reactivates 12/04/2023 and shows.
       if (r.exitType === "TAR ENTRY SL + TAR SL" || r.exitType === "TAR EXIT") events.push({ date: r.exitDate, side: "TAR", kind: "DEATH", ref: [r] });
-    } else {
+    } else if (r.exitType !== "BAR ENTRY SL") {
+      // A plain BAR ENTRY SL is not the end of BAR's turn -- BAR ENTRY
+      // reactivates on the next green, the same as TAR ENTRY (per the
+      // user's own reactivation rule, 2026-12-03). Only BAR SL (with or
+      // after it) or a SAR exit ends it. Confirmed real-data (WOCKPHARMA,
+      // window A.4): BAR ENTRY SL 25/01/2007, reactivated 02/02/2007, SL
+      // 07/02/2007 -- the reactivation and its SL both show.
       events.push({ date: r.exitDate, side: "BAR", kind: "DEATH", ref: [r] });
     }
   }
@@ -1025,6 +1031,9 @@ function markBarTheoryDisplaySides(
     // TAR SL only later) produces no TarTbarResult row at all (nothing
     // was open at that exact moment) -- only this bare checkpoint.
     if (c.label === "TAR SL") events.push({ date: c.date, side: "TAR", kind: "DEATH", ref: [c] });
+    // The nested route's own BAR SL ends BAR's turn (a plain BAR ENTRY SL
+    // alone no longer does -- see above).
+    if (c.label === "BAR SL") events.push({ date: c.date, side: "BAR", kind: "DEATH", ref: [] });
     // BAR ENTRY's own opening moment -- pushed unconditionally the
     // instant the nested route escalates (see LevelState's own
     // BAR1_ACTIVE->BAR2_ACTIVE comment), whether or not it ever later

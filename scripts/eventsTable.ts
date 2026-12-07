@@ -490,15 +490,18 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     // Confirmed real-data (ICICIBANK.NS): TAR(F.10) 18/03/2025 after BAR
     // ENTRY(F.10) 17/03/2025; TAR(F.12) 06/01/2026 and its TAR SL
     // 21/01/2026 after BAR ENTRY(F.12) 05/01/2026.
+    // Same day as the BAR ENTRY counts too (BAR ENTRY wins a same-day tie),
+    // and the re-formed TAR's own TAR SL goes with it. Confirmed real-data
+    // (WOCKPHARMA, window A.4): BAR ENTRY and TAR both 18/01/2007, BAR
+    // ENTRY SL and TAR SL both 25/01/2007 -- TAR / TAR SL are backend.
     if (
       (cp.label === "TAR" || cp.label === "TAR SL") &&
-      cp.displaySuppressed &&
       ctt.results.some(
         (r) =>
           r.side === "BAR ENTRY" &&
           !r.displaySuppressed &&
           r.wtfLabel === cp.wtfLabel &&
-          r.entryDate < cp.date &&
+          r.entryDate <= cp.date &&
           (r.exitType === "still open" || cp.date <= r.exitDate)
       )
     )
