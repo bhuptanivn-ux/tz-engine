@@ -262,11 +262,13 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     if (!existing) return false;
     return existing.some((ev) => letterOf(ev) === letter);
   }
-  for (const { letter, date, label } of ctt.letterLineageConcludedSimEvents) {
-    if (alreadyRealFor(date, label)) continue;
-    if (letterAlreadyRealFor(date, letter)) continue;
-    addWtf(date, `${label}(${letter})`);
-  }
+  // Per the user's own instruction (2026-12-07): "Please show the events
+  // as per the Backend code and not some random guess" -- the stand-in
+  // simulation of a concluded letter's stretch (ctt.letterLineageConcluded
+  // SimEvents, a from-scratch rerun tagged under some other letter) is no
+  // longer shown. Confirmed real-data (WOCKPHARMA): it invented a whole
+  // "D" cycle from 12/08/2013 onward that the engine never produced.
+  void letterAlreadyRealFor;
 
   // --- DTF ledger ---
 

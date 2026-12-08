@@ -1806,7 +1806,10 @@ function findReinterpretedWindows(
     };
     const r = postBarSl2Race(dtfDays, wtfTrace, inst, stage1ActiveAtFor(sl2.letter));
     // raceTriggeredDate alone -- see the other call sites' own comment.
-    sar2DateBySl2Label.set(sl2.label, r !== null ? r.raceTriggeredDate : null);
+    // Keyed by label AND date: a label can recur (WOCKPHARMA: BAR SL2(A.1)
+    // 15/02/2010 and a hidden BAR SL2(A.1) 02/01/2012) and the later one must
+    // not overwrite the earlier one's SAR 2.
+    sar2DateBySl2Label.set(`${sl2.label}|${sl2.date}`, r !== null ? r.raceTriggeredDate : null);
     if (r !== null) {
       for (const c of r.checkpoints) {
         barSl2SarCheckpoints.push({ letter: sl2.letter, barSl2Label: sl2.label, barSl2Date: sl2.date, date: c.date, label: c.label, price: c.price });
@@ -1841,6 +1844,22 @@ function findReinterpretedWindows(
     }
     return false;
   }
+  // Per the user's own rule (2026-12-03): after a BAR SL 2, a fresh WTF
+  // BAR -> BAR 2 means that BAR SL 2 can no longer give SAR / SAR 2 -- "new
+  // BAR SL 2 - SAR - SAR 2 will be required for the cycle to end". So a
+  // later BAR SL 2 takes over from it. Confirmed real-data (WOCKPHARMA,
+  // letter A): hidden BAR SL2(A.1) 02/01/2012 never gets SAR 2; BAR 2(A.3)
+  // 25/06/2012 ends it; BAR SL2(A.3) 29/07/2013 -> SAR 2 06/08/2013 starts
+  // the race, so TZ GREEN(B) 12/08/2013 is a genuine new cycle.
+  function barSl2KilledByBar2(letter: string, fromExclusive: string, toExclusive: string): boolean {
+    const bar2 = new RegExp(`^BAR 2\\(${letter}(?:\\.\\d+)?\\)$`);
+    for (const entry of wtfTrace) {
+      if (entry.day.date <= fromExclusive) continue;
+      if (entry.day.date >= toExclusive) break;
+      if (entry.events.some((e) => bar2.test(e))) return true;
+    }
+    return hiddenEventLog.some((h) => h.event === "BAR 2" && h.letter === letter && h.date > fromExclusive && h.date < toExclusive);
+  }
   function owningSl2DateForLetter(letter: string, date: string): string | null {
     const relevant = barSl2Events
       .filter((s) => s.letter === letter && s.date < date)
@@ -1858,11 +1877,11 @@ function findReinterpretedWindows(
       // OPEN indefinitely, yet REAR(A) 2023-12-11 is a real, legitimate
       // reengagement and BAR SL2(A.1) 2025-06-16 (whose OWN direct race
       // DOES resolve) must still supersede it.
-      if (hasLegitimateReengagement(letter, governor.date, candidate.date)) {
+      if (hasLegitimateReengagement(letter, governor.date, candidate.date) || barSl2KilledByBar2(letter, governor.date, candidate.date)) {
         governor = candidate;
       }
     }
-    const sar2 = sar2DateBySl2Label.get(governor.label) ?? null;
+    const sar2 = sar2DateBySl2Label.get(`${governor.label}|${governor.date}`) ?? null;
     const stillActive = sar2 === null || sar2 > date;
     return stillActive ? governor.date : null;
   }
@@ -1903,7 +1922,7 @@ function findReinterpretedWindows(
   {
     const sl2ByLetter = new Map<string, { date: string; sar2Date: string | null }[]>();
     for (const sl2 of barSl2Events) {
-      const sar2 = sar2DateBySl2Label.get(sl2.label) ?? null;
+      const sar2 = sar2DateBySl2Label.get(`${sl2.label}|${sl2.date}`) ?? null;
       const list = sl2ByLetter.get(sl2.letter);
       if (list) list.push({ date: sl2.date, sar2Date: sar2 });
       else sl2ByLetter.set(sl2.letter, [{ date: sl2.date, sar2Date: sar2 }]);
@@ -1924,6 +1943,23 @@ function findReinterpretedWindows(
             until = list[j].date;
             nextIdx = j;
             break;
+          }
+        }
+        // The halt ends at the reengagement itself (REAR / a fresh TZ BUY 2
+        // of this letter) -- REAR won the race, so this letter's own events
+        // after it are real again. Confirmed real-data (WOCKPHARMA, letter
+        // A): SAR 2 23/02/2010 -> REAR(A) 16/08/2010 -> REAR 2 06/09/2010 ->
+        // TZ BUY(A) 01/10/2010; RED1/RED2/BAR(A.1) of 2011 are real.
+        {
+          const rearPattern = new RegExp(`^REAR(?: RE-ENTER)?(?: 2)?\\(${letter}\\)$`);
+          const restartPattern = new RegExp(`^TZ BUY 2\\(${letter}\\)$`);
+          for (const entry of wtfTrace) {
+            if (entry.day.date <= cur.sar2Date) continue;
+            if (until !== null && entry.day.date >= until) break;
+            if (entry.events.some((e) => rearPattern.test(e) || restartPattern.test(e))) {
+              until = entry.day.date;
+              break;
+            }
           }
         }
         // Per the user's own rule (2026-12-07): after BAR SL 2 -> SAR -> SAR
