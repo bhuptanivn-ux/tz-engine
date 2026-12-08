@@ -378,32 +378,6 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
   // Only the INVALID SAR ENTRY of the TAR window's own governing RED2
   // counts (same scoping as barTheorySuppressedByInvalidSar below) -- an
   // older RED2 group's INVALID SAR ENTRY was already exited by a later SAR.
-  function invalidSarEntryOpenAt(wtfLabel: string, date: string): boolean {
-    const red2Date = governingRed2For(wtfLabel, date);
-    const letter = wtfLabel.split(".")[0];
-    return ctt.invalidSarEntryActiveWindows.some(
-      (w) => w.letter === letter && w.red2Date === red2Date && w.sinceDate <= date && (w.untilDate === null || date < w.untilDate)
-    );
-  }
-  function ladderLetterOf(ev: string): string {
-    const open = ev.lastIndexOf("(");
-    const close = ev.lastIndexOf(")");
-    if (open < 0 || close < open) return "";
-    return ev.slice(open + 1, close).split(",").pop()!.trim().replace(/^hidden\s+/, "").split(".")[0];
-  }
-  // TAR ENTRY intervals that came FIRST: no INVALID SAR ENTRY (same
-  // governing RED2) already open at their entry -- an INVALID SAR ENTRY on
-  // the SAME day counts as open, so the INVALID SAR side wins that tie.
-  // A bare INVALID SAR (not yet an entry) does not compete.
-  const tarFirstIntervals = tarEntryIntervals.filter((i) => !invalidSarEntryOpenAt(i.wtfLabel, i.entry));
-  // How long the INVALID SAR side keeps BAR THEORY in the backend, once
-  // its INVALID SAR ENTRY came first: through the INVALID SAR ENTRY SL day
-  // itself, and on while the INVALID SAR it came from is still alive --
-  // up to and including that INVALID SAR's own SL. Per the user's own
-  // rule (first entry in front, the other at the backend). Confirmed
-  // real-data (ICICIBANK.NS, window F.11): INVALID SAR ENTRY 16/10/2025
-  // first; TAR ENTRY SL(F.11) 20/10/2025 and RED1/TAR SL(F.11) 21/10/2025
-  // stay at the backend (INVALID SAR ENTRY SL 20/10, INVALID SAR SL 21/10).
   // A newer SAR of the same letter (any other RED2 / BAR SL2 ladder) ends
   // an older ladder for good -- per the user's own rule (2026-12-03): "If
   // RED 2 - SAR or BAR SL 2 - SAR occurs than later INVALID SAR ENTRY SL
@@ -430,6 +404,44 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     }
     return best;
   }
+  // Per the user's own rule (2026-12-08): "Any open INVALID SAR ENTRY
+  // should push BAR THEORY to backend" -- every INVALID SAR ENTRY of the
+  // letter counts (any RED 2 or BAR SL 2 ladder), not only the one of the
+  // BAR's own governing RED 2. Confirmed real-data (WOCKPHARMA, letter A):
+  // INVALID SAR ENTRY 24/01/2012 (RED2 08/11/2011) is still open when
+  // BAR(A.3) 04/06/2012 forms under RED2 14/05/2012 -- its BAR THEORY is
+  // backend. An entry with no SL of its own ends at a newer SAR.
+  const allInvalidSarEntryWindows: { letter: string; red2Date: string; sinceDate: string; untilDate: string | null }[] = [
+    ...ctt.invalidSarEntryActiveWindows,
+    ...ctt.invalidSarEntryActiveWindowsBarSl2.map((w) => ({ letter: w.letter, red2Date: w.barSl2Date, sinceDate: w.sinceDate, untilDate: w.untilDate })),
+  ];
+  function invalidSarEntryOpenAt(wtfLabel: string, date: string): boolean {
+    const letter = wtfLabel.split(".")[0];
+    return allInvalidSarEntryWindows.some((w) => {
+      if (w.letter !== letter || w.sinceDate > date) return false;
+      const end = w.untilDate ?? newerSarAfter(w.letter, w.red2Date, w.sinceDate);
+      return end === null || date < end;
+    });
+  }
+  function ladderLetterOf(ev: string): string {
+    const open = ev.lastIndexOf("(");
+    const close = ev.lastIndexOf(")");
+    if (open < 0 || close < open) return "";
+    return ev.slice(open + 1, close).split(",").pop()!.trim().replace(/^hidden\s+/, "").split(".")[0];
+  }
+  // TAR ENTRY intervals that came FIRST: no INVALID SAR ENTRY (same
+  // governing RED2) already open at their entry -- an INVALID SAR ENTRY on
+  // the SAME day counts as open, so the INVALID SAR side wins that tie.
+  // A bare INVALID SAR (not yet an entry) does not compete.
+  const tarFirstIntervals = tarEntryIntervals.filter((i) => !invalidSarEntryOpenAt(i.wtfLabel, i.entry));
+  // How long the INVALID SAR side keeps BAR THEORY in the backend, once
+  // its INVALID SAR ENTRY came first: through the INVALID SAR ENTRY SL day
+  // itself, and on while the INVALID SAR it came from is still alive --
+  // up to and including that INVALID SAR's own SL. Per the user's own
+  // rule (first entry in front, the other at the backend). Confirmed
+  // real-data (ICICIBANK.NS, window F.11): INVALID SAR ENTRY 16/10/2025
+  // first; TAR ENTRY SL(F.11) 20/10/2025 and RED1/TAR SL(F.11) 21/10/2025
+  // stay at the backend (INVALID SAR ENTRY SL 20/10, INVALID SAR SL 21/10).
   function invalidSarSideUntil(w: { letter: string; red2Date: string; sinceDate: string; untilDate: string | null }): string | null {
     if (w.untilDate === null) return newerSarAfter(w.letter, w.red2Date, w.sinceDate);
     let sl: string | null = null;
@@ -437,9 +449,16 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
       if (c.letter !== w.letter || c.red2Date !== w.red2Date || c.label !== "INVALID SAR SL" || c.date < w.untilDate) continue;
       if (sl === null || c.date < sl) sl = c.date;
     }
+    // A BAR-SL2-anchored ladder's own INVALID SAR SL (ICICIBANK, BAR
+    // SL2(F.9) 06/01/2025: INVALID SAR ENTRY SL 07/02, INVALID SAR SL
+    // 24/02/2025).
+    for (const c of ctt.barSl2SarCheckpoints) {
+      if (c.letter !== w.letter || c.barSl2Date !== w.red2Date || c.label !== "INVALID SAR SL" || c.date < w.untilDate) continue;
+      if (sl === null || c.date < sl) sl = c.date;
+    }
     // Stop at the next INVALID SAR ENTRY (a new window of its own), if
     // that comes before the INVALID SAR SL.
-    const nextEntry = ctt.invalidSarEntryActiveWindows
+    const nextEntry = allInvalidSarEntryWindows
       .filter((x) => x.letter === w.letter && x.red2Date === w.red2Date && x.sinceDate > (w.untilDate as string))
       .map((x) => x.sinceDate)
       .sort()[0];
@@ -450,13 +469,10 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     return nextEntry !== undefined && nextEntry < sl ? nextEntry : sl;
   }
   function barTheorySuppressedByInvalidSar(wtfLabel: string, date: string): boolean {
-    const red2Date = governingRed2For(wtfLabel, date);
-    if (red2Date === null || red2Date === undefined) return false;
     const letter = wtfLabel.split(".")[0];
-    return ctt.invalidSarEntryActiveWindows.some(
+    return allInvalidSarEntryWindows.some(
       (w) =>
         w.letter === letter &&
-        w.red2Date === red2Date &&
         date >= w.sinceDate &&
         (invalidSarSideUntil(w) === null || date <= (invalidSarSideUntil(w) as string)) &&
         // ...unless this window's own TAR ENTRY was already open first.
