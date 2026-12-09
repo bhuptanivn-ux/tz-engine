@@ -2179,12 +2179,11 @@ export class TZEngine {
     }
     const b2 = lin.bar2;
     if (b2.slActive) {
-      if (cur.l >= prev.l && cur.h > b2.refHigh && cur.h - b2.refHigh >= THRESH - EPS && cur.c >= b2.refHigh) {
-        b2.refHigh = cur.h;
-        b2.refLow = cur.l;
-        b2.slActive = false;
-        ev.push(`BAR 2(${lin.label})`);
-      }
+      // Per the user's own rule (2026-12-09): "No need for BAR 2 to
+      // reconfirm after BAR 2 SL" -- once BAR 2 SL has fired, this BAR's
+      // BAR 2 stays SL'd; only the lineage's own BAR SL / BAR SL 2 (or a
+      // fresh BAR) follows. Confirmed real-data (WOCKPHARMA, B.5): BAR 2
+      // 03/08/2026, BAR 2 SL 10/08/2026 -- no second BAR 2 on 07/09/2026.
       return ev;
     }
     if (cur.l < b2.refLow) {
