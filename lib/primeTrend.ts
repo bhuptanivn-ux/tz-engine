@@ -3680,11 +3680,35 @@ function filterRacedOutBarEntryRows(
   // row's own FORMATION is "was some OTHER, newer instance already
   // active at this entryDate", full stop, never exempted by the row's
   // own existence.
+  // The cycle an instance belongs to is born at the latest TZ GREEN(letter)
+  // on or before the instance's own formation. Per the user's own rule
+  // (2026-12-10): a SENIOR cycle stays dormant -- no BAR ENTRY of its own --
+  // while a JUNIOR cycle's BAR ENTRY is active, however late the senior's
+  // own TZ BUY 2 instance formed. Confirmed real-data (INDIGO): junior B
+  // (born 11/05/2020) has BAR ENTRY 28/06/2023 active; senior A (born
+  // 15/10/2018) must not get BAR ENTRY 06/07, 11/07, 19/07/2023 (its TZ BUY
+  // 2 instance of 05/06/2023 is "newer" than B's, but A is the senior).
+  function cycleBornDate(letter: string, date: string): string {
+    const green = new RegExp(`^TZ GREEN\\(${letter}\\)$`);
+    let born = "";
+    for (const { day, events } of wtfTrace) {
+      if (day.date > date) break;
+      if (events.some((e) => green.test(e))) born = day.date;
+    }
+    return born;
+  }
+  const bornByKey = new Map<string, string>();
+  for (const { letter, formationDate } of instanceRows) bornByKey.set(`${letter}@${formationDate}`, cycleBornDate(letter, formationDate));
   function someOtherNewerInstanceActive(ownKey: string, formationDate: string, date: string): boolean {
+    const ownBorn = bornByKey.get(ownKey) ?? "";
     for (const [otherKey, ivs] of barEntryRowsByInstance) {
       if (otherKey === ownKey) continue;
       const otherFormationDate = otherKey.slice(otherKey.lastIndexOf("@") + 1);
-      if (otherFormationDate <= formationDate) continue; // only a NEWER instance can race this one out
+      const otherBorn = bornByKey.get(otherKey) ?? "";
+      // Only a JUNIOR cycle (born later) -- or, within the same cycle, a
+      // newer instance -- can keep this one out.
+      const otherIsJunior = otherBorn > ownBorn || (otherBorn === ownBorn && otherFormationDate > formationDate);
+      if (!otherIsJunior) continue;
       if (ivs.some((iv) => date >= iv.entryDate && (iv.untilDate === null || date < iv.untilDate))) return true;
     }
     return false;
