@@ -195,7 +195,13 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
           ev.startsWith("RED2(") ||
           ev.startsWith("BAR(") ||
           ev.startsWith("BAR 2(") ||
-          ev.startsWith("BAR SL(");
+          ev.startsWith("BAR SL(") ||
+          // The same BAR's later SLs go with it (INDIGO, B.1: BAR 29/05 and
+          // BAR 2 05/06/2017 hidden before PRIME TREND, so BAR 2 SL
+          // 25/09/2017 is hidden too).
+          ev.startsWith("BAR 2 SL(") ||
+          ev.startsWith("BAR SL2(") ||
+          ev.startsWith("INVALID BAR SL(");
         if (barTheoryFamily && !primeTrendActive(letter, date, bornDate)) {
           return false;
         }
