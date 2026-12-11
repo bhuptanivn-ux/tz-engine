@@ -255,6 +255,7 @@ export class ReentryGate {
       price = prev.h + THRESH;
     }
     if (cur.h > this.chainHigh) this.chainHigh = cur.h;
+    if (price !== null && gapUpHeld(cur, price)) price = null;
     if (price !== null) {
       price = gapUpEntry(price, cur);
       this.reactivated = true;
@@ -426,8 +427,40 @@ export function gapDownExit(exitPrice: number, cur: Day): number {
 // OPENS above the entry price cannot fill there -- the entry is that day's
 // open + THRESH instead. Only ever applied on a day the entry is already
 // confirmed (every entry needs the close above its reference).
+// Per the user's own rule (2026-12-11) for an ENTRY's own SL on a day that
+// OPENS below the SL price: the SL needs the day to extend at least THRESH
+// below its own open. A gap-down day that does not extend that far and does
+// not close below the SL price is no SL at all -- just a new reference low.
+export function gapHeld(cur: Day, slPrice: number): boolean {
+  return cur.o < slPrice - EPS && cur.o - cur.l < THRESH - EPS && cur.c >= slPrice - EPS;
+}
+
+// Exit price of an ENTRY's own SL: the SL price itself, unless the day
+// opened below it -- then the open if the day extended THRESH below that
+// open, otherwise the close (which is below the SL price, or it would not
+// be an SL at all -- see gapHeld).
+export function entrySlExit(slPrice: number, cur: Day): number {
+  if (cur.o >= slPrice - EPS) return slPrice;
+  if (cur.o - cur.l >= THRESH - EPS) return cur.o;
+  return Math.min(cur.c, slPrice);
+}
+
+//
+// Refined (2026-12-11): the open + THRESH fill needs the day's High to
+// extend at least THRESH above its open; if it doesn't, the entry is the
+// close instead (the close is at or above the entry price -- otherwise
+// gapUpHeld says there is no entry at all).
 export function gapUpEntry(entryPrice: number, cur: Day): number {
-  return cur.o > entryPrice ? cur.o + THRESH : entryPrice;
+  if (cur.o <= entryPrice) return entryPrice;
+  if (cur.h - cur.o >= THRESH - EPS) return cur.o + THRESH;
+  return Math.max(cur.c, entryPrice);
+}
+
+// Mirror of gapHeld for an ENTRY: a day that opens above the entry price,
+// never extends THRESH above its open, and closes below the entry price is
+// no entry at all -- the day's High just becomes the new reference high.
+export function gapUpHeld(cur: Day, entryPrice: number): boolean {
+  return cur.o > entryPrice + EPS && cur.h - cur.o < THRESH - EPS && cur.c < entryPrice - EPS;
 }
 
 function stepBarLevel(
@@ -438,8 +471,8 @@ function stepBarLevel(
 ): ReturnType<typeof stepBarLevelRaw> {
   const r = stepBarLevelRaw(s, prev, cur, barTheoryOpenNow);
   if (r.opened) r.opened.price = gapUpEntry(r.opened.price, cur);
-  if (r.closed) r.closed.exitPrice = gapDownExit(r.closed.exitPrice, cur);
-  if (r.nestedClosed) r.nestedClosed.exitPrice = gapDownExit(r.nestedClosed.exitPrice, cur);
+  if (r.closed) r.closed.exitPrice = entrySlExit(r.closed.exitPrice, cur);
+  if (r.nestedClosed) r.nestedClosed.exitPrice = entrySlExit(r.nestedClosed.exitPrice, cur);
   return r;
 }
 
@@ -496,7 +529,7 @@ function stepBarLevelRaw(
       break;
     }
     case "BAR_ACTIVE": {
-      if (breakoutShape(prev, cur, s.barRefHigh)) {
+      if (breakoutShape(prev, cur, s.barRefHigh) && !gapUpHeld(cur, s.barRefHigh + THRESH)) {
         // Per the user's own rule: "If BAR THEORY entry is in progress
         // and has occurred before the PRIME TREND BAR ENTRY then PRIME
         // TREND entry cannot overlap the BAR ENTRY." Hold the escalation
@@ -554,8 +587,9 @@ function stepBarLevelRaw(
         s.rowHHDate = cur.date;
       }
       const barSlNow = slShape(cur, s.barRefLow);
-      const entryDeepSlNow = !slShape(cur, s.barEntryRefLow) && s.entryGate.deepSl(cur);
-      const entrySlNow = slShape(cur, s.barEntryRefLow) || entryDeepSlNow;
+      const entryPlainSlNow = slShape(cur, s.barEntryRefLow) && !gapHeld(cur, s.barEntryRefLow - THRESH);
+      const entryDeepSlNow = !entryPlainSlNow && s.entryGate.deepSl(cur);
+      const entrySlNow = entryPlainSlNow || entryDeepSlNow;
       if (!barSlNow && cur.h > s.barRefHigh && cur.h - s.barRefHigh >= ANY) {
         s.barRefHigh = cur.h;
         s.barRefHighDate = cur.date;
@@ -635,7 +669,7 @@ function stepBarLevelRaw(
           s.nestedMode = "BAR1_ACTIVE";
         }
       } else if (s.nestedMode === "BAR1_ACTIVE") {
-        if (breakoutShape(prev, cur, s.nestedRefHigh)) {
+        if (breakoutShape(prev, cur, s.nestedRefHigh) && !gapUpHeld(cur, s.nestedRefHigh + THRESH)) {
           const nestedEntryPrice = gapUpEntry(s.nestedRefHigh + THRESH, cur);
           s.nestedRefHigh = cur.h;
           s.nestedRefLow = cur.l;
@@ -655,7 +689,7 @@ function stepBarLevelRaw(
           s.nestedHH = cur.h;
           s.nestedHHDate = cur.date;
         }
-        const nSlNow = slShape(cur, s.nestedRefLow);
+        const nSlNow = slShape(cur, s.nestedRefLow) && !gapHeld(cur, s.nestedRefLow);
         if (!nSlNow && cur.h > s.nestedRefHigh && cur.h - s.nestedRefHigh >= ANY) s.nestedRefHigh = cur.h;
         if (!nSlNow && cur.l < s.nestedRefLow) s.nestedRefLow = cur.l;
         if (nSlNow) {
@@ -951,7 +985,7 @@ export class InvalidSarState {
 function stepInvalidSar(s: InvalidSarState, prev: Day, cur: Day): ReturnType<typeof stepInvalidSarRaw> {
   const r = stepInvalidSarRaw(s, prev, cur);
   if (r.opened) r.opened.price = gapUpEntry(r.opened.price, cur);
-  if (r.closed) r.closed.exitPrice = gapDownExit(r.closed.exitPrice, cur);
+  if (r.closed) r.closed.exitPrice = entrySlExit(r.closed.exitPrice, cur);
   return r;
 }
 
@@ -1131,7 +1165,7 @@ function stepInvalidSarRaw(
       // SEEK_INVALID. Confirmed via DIXON: 23/02/22 INVALID SAR ->
       // 24/02/22 INVALID SAR SL -> 25/02/22 INVALID SAR (reform) ->
       // 07/03/22 INVALID SAR SL.
-      if (breakoutShape(prev, cur, s.refHigh)) {
+      if (breakoutShape(prev, cur, s.refHigh) && !gapUpHeld(cur, s.refHigh + THRESH)) {
         const entryPrice = s.refHigh + THRESH;
         s.invalidSarOwnRefLow = s.refLow;
         s.refHigh = cur.h;
@@ -1256,8 +1290,9 @@ function stepInvalidSarRaw(
         s.rowHH = cur.h;
         s.rowHHDate = cur.date;
       }
-      const deepSlNow = !slShape(cur, s.refLow) && s.entryGate.deepSl(cur);
-      const slNow = slShape(cur, s.refLow) || deepSlNow;
+      const plainSlNow = slShape(cur, s.refLow) && !gapHeld(cur, s.refLow - THRESH);
+      const deepSlNow = !plainSlNow && s.entryGate.deepSl(cur);
+      const slNow = plainSlNow || deepSlNow;
       if (!slNow && cur.h > s.refHigh && cur.h - s.refHigh >= ANY) s.refHigh = cur.h;
       if (!slNow && cur.l < s.refLow) s.refLow = cur.l;
       if (!slNow) s.entryGate.afterActiveDay(cur, s.refLow);

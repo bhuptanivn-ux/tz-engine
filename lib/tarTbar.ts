@@ -117,7 +117,7 @@
 // there).
 
 import { THRESH, EPS, branchLabel, type Day, type HiddenEventLogEntry } from "./tzEngineWtf";
-import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, ReentryGate, gapDownExit, gapUpEntry, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
+import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, ReentryGate, gapDownExit, gapUpEntry, gapUpHeld, gapHeld, entrySlExit, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
 
 function bar1Shape(prev: Day, cur: Day): boolean {
   return cur.l >= prev.l && cur.h > prev.h && cur.h - prev.h >= THRESH - EPS && cur.c >= prev.h;
@@ -418,8 +418,9 @@ function stepLevel(s: LevelState, prev: Day, cur: Day, sarExitPrice: number | nu
   // Gap-up entry rule (user's own, 2026-12-11): opens above the entry price -> entry at open + THRESH.
   if (r.opened) r.opened.price = gapUpEntry(r.opened.price, cur);
   // Gap-down exit rule (user's own, 2026-12-11): opens below the exit price -> exit at the open.
-  if (r.closed) r.closed.exitPrice = gapDownExit(r.closed.exitPrice, cur);
-  if (r.nestedClosed) r.nestedClosed.exitPrice = gapDownExit(r.nestedClosed.exitPrice, cur);
+  // SAR exits: open if it gapped below. Entry SLs: see entrySlExit.
+  if (r.closed) r.closed.exitPrice = r.closed.exitType === "TAR EXIT" ? gapDownExit(r.closed.exitPrice, cur) : entrySlExit(r.closed.exitPrice, cur);
+  if (r.nestedClosed) r.nestedClosed.exitPrice = r.nestedClosed.exitType === "BAR EXIT" ? gapDownExit(r.nestedClosed.exitPrice, cur) : entrySlExit(r.nestedClosed.exitPrice, cur);
   return r;
 }
 
@@ -586,7 +587,7 @@ function stepLevelRaw(
       // by the new RED1->RED2, per the user's own direct confirmation
       // ("that BAR will be terminated"), not merely frozen in place.
       s.nestedMode = "DONE";
-    } else if (breaksRef(prev, cur, s.nestedBar1RefHigh)) {
+    } else if (breaksRef(prev, cur, s.nestedBar1RefHigh) && !gapUpHeld(cur, s.nestedBar1RefHigh + THRESH)) {
       // Ladder entry price: the ref as it stood before this candle, + THRESH --
       // not the escalation candle's own actual High (same convention as TAR->TBAR).
       const nestedEntryPrice = gapUpEntry(s.nestedBar1RefHigh + THRESH, cur);
@@ -627,8 +628,9 @@ function stepLevelRaw(
     // same candle as BAR2's SL or not, is what makes this a COMBINED
     // (permanently terminal) failure instead of a clean one.
     const bar1SlNow = isSl(cur, s.nestedBar1RefLow);
-    const bar2DeepSlNow = !isSl(cur, s.nestedBar2RefLow) && s.nestedGate.deepSl(cur);
-    const bar2SlNow = isSl(cur, s.nestedBar2RefLow) || bar2DeepSlNow;
+    const bar2PlainSlNow = isSl(cur, s.nestedBar2RefLow) && !gapHeld(cur, s.nestedBar2RefLow);
+    const bar2DeepSlNow = !bar2PlainSlNow && s.nestedGate.deepSl(cur);
+    const bar2SlNow = bar2PlainSlNow || bar2DeepSlNow;
     if (!bar1SlNow && cur.h > s.nestedBar1RefHigh) s.nestedBar1RefHigh = cur.h;
     if (!bar1SlNow && cur.l < s.nestedBar1RefLow) s.nestedBar1RefLow = cur.l;
     if (!bar2SlNow && cur.h > s.nestedBar2RefHigh) s.nestedBar2RefHigh = cur.h;
@@ -804,7 +806,7 @@ function stepLevelRaw(
       // the time this runs, which would make the breakout structurally
       // impossible otherwise (confirmed, real-data bug: PAYTM.NS TAR
       // ENTRY never formed at all on 17/04/26 without this fix).
-      if (breaksRef(prev, cur, preTarRefHigh)) {
+      if (breaksRef(prev, cur, preTarRefHigh) && !gapUpHeld(cur, preTarRefHigh + THRESH)) {
         // Entry price is the ladder threshold itself (ref + THRESH), not
         // the candle's own actual High -- same convention shipped PRIME
         // TREND's own Stage 2 uses (`ref2 + THRESH`), confirmed against
@@ -830,8 +832,9 @@ function stepLevelRaw(
       // alone (TAR surviving while TAR ENTRY alone fails -- TAR SL +
       // TBAR SL combined is handled by the unconditional block instead).
       trackHH(s, cur);
-      const tbarDeepSlNow = !isSl(cur, s.tbarRefLow) && s.tarGate.deepSl(cur);
-      const tbarSlNow = isSl(cur, s.tbarRefLow) || tbarDeepSlNow;
+      const tbarPlainSlNow = isSl(cur, s.tbarRefLow) && !gapHeld(cur, s.tbarRefLow);
+      const tbarDeepSlNow = !tbarPlainSlNow && s.tarGate.deepSl(cur);
+      const tbarSlNow = tbarPlainSlNow || tbarDeepSlNow;
       if (!tbarSlNow && cur.h > s.tbarRefHigh) s.tbarRefHigh = cur.h;
       if (!tbarSlNow && cur.l < s.tbarRefLow) s.tbarRefLow = cur.l;
       if (!tbarSlNow) s.tarGate.afterActiveDay(cur, s.tbarRefLow);
