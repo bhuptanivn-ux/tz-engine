@@ -1429,7 +1429,7 @@ export class TZEngine {
       // (ICICIBANK.NS, letter D): TZ BUY(D) must reactivate 2014-03-24
       // above D's own highest high since BAR ENTRY SL'd 2013-02-06.
       const ref = buy.reentryThreshold !== null ? buy.reentryThreshold : preTodayBuyRef;
-      if (!this.milestoneBlocked(pc) && cur.l >= prev.l && cur.h > ref && cur.h - ref >= THRESH - EPS && cur.c >= ref) {
+      if (!this.milestoneBlocked(pc) && !this.newerJuniorHasLiveTzBuy2(pc) && cur.l >= prev.l && cur.h > ref && cur.h - ref >= THRESH - EPS && cur.c >= ref) {
         buy.active = true;
         buy.refHigh = cur.h;
         buy.refLow = cur.l;

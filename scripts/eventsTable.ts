@@ -10,6 +10,7 @@
 // CSV columns expected: Date,Open,High,Low,Close[,Volume] -- Date in
 // ISO (YYYY-MM-DD) format, header row required.
 
+import type { HiddenEventLogEntry } from "../lib/tzEngineWtf";
 import fs from "fs";
 import path from "path";
 import { computeTarTbar } from "../lib/tarTbar";
@@ -94,13 +95,42 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
   // --- WTF ledger: race-aware trace (the same one computePrimeTrend
   // itself uses by default), so the WTF-level race mechanism is
   // reflected. ---
-  const wtfTrace = runWtfTrace(wtfDays, undefined, undefined, dtfDays);
+  const wtfHiddenLog: HiddenEventLogEntry[] = [];
+  const wtfTrace = runWtfTrace(wtfDays, undefined, wtfHiddenLog, dtfDays);
   for (const entry of wtfTrace) {
     for (const ev of entry.events) {
       const paren = ev.indexOf("(");
       const base = paren >= 0 ? ev.slice(0, paren) : ev;
       if (isNoise(base)) continue;
       addWtf(entry.day.date, ev);
+    }
+  }
+  // Per the user's own finding (2026-12-11): a BAR 2 must never show
+  // without the BAR -- and the RED1 -> RED2 -- it grew from. A dormant
+  // branch keeps its RED1/RED2/BAR backend-only and only its BAR 2
+  // milestone reaches the trace (which also wakes it), so the same chain's
+  // own earlier steps are brought back here from the engine's own log;
+  // every display rule below (PRIME TREND, terminations, ...) still
+  // applies to them. Confirmed real-data (INDIGO, letter B): RED1
+  // 21/10/2024, RED2 28/10/2024, BAR(B.1) 18/11/2024 before BAR 2(B.1)
+  // 25/11/2024.
+  {
+    const shown = (date: string, ev: string) => (wtfEvents.get(date) ?? []).includes(ev);
+    for (const [date, evs] of Array.from(wtfEvents.entries())) {
+      for (const ev of evs) {
+        const m = /^BAR 2\(([A-Z]+)\.(\d+)\)$/.exec(ev);
+        if (!m) continue;
+        const letter = m[1];
+        const label = `${letter}.${m[2]}`;
+        const bar = wtfHiddenLog.filter((h) => h.event === "BAR" && h.label === label && h.date < date).pop();
+        if (bar === undefined || shown(bar.date, `BAR(${label})`)) continue;
+        addWtf(bar.date, `BAR(${label})`);
+        const red2 = wtfHiddenLog.filter((h) => h.event === "RED2" && h.letter === letter && h.date <= bar.date).pop();
+        if (red2 === undefined) continue;
+        if (!shown(red2.date, `RED2(${letter})`)) addWtf(red2.date, `RED2(${letter})`);
+        const red1 = wtfHiddenLog.filter((h) => h.event === "RED1" && h.letter === letter && h.date < red2.date).pop();
+        if (red1 !== undefined && !shown(red1.date, `RED1(${letter})`)) addWtf(red1.date, `RED1(${letter})`);
+      }
     }
   }
 
