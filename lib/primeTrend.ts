@@ -256,6 +256,7 @@ export class ReentryGate {
     }
     if (cur.h > this.chainHigh) this.chainHigh = cur.h;
     if (price !== null) {
+      price = gapUpEntry(price, cur);
       this.reactivated = true;
       this.lastEntryPrice = price;
       this.onOpen(cur);
@@ -421,6 +422,14 @@ export function gapDownExit(exitPrice: number, cur: Day): number {
   return cur.o < exitPrice ? cur.o : exitPrice;
 }
 
+// Per the user's own rule (2026-12-11): an entry or reactivation day that
+// OPENS above the entry price cannot fill there -- the entry is that day's
+// open + THRESH instead. Only ever applied on a day the entry is already
+// confirmed (every entry needs the close above its reference).
+export function gapUpEntry(entryPrice: number, cur: Day): number {
+  return cur.o > entryPrice ? cur.o + THRESH : entryPrice;
+}
+
 function stepBarLevel(
   s: BarLevelState,
   prev: Day,
@@ -428,6 +437,7 @@ function stepBarLevel(
   barTheoryOpenNow: boolean
 ): ReturnType<typeof stepBarLevelRaw> {
   const r = stepBarLevelRaw(s, prev, cur, barTheoryOpenNow);
+  if (r.opened) r.opened.price = gapUpEntry(r.opened.price, cur);
   if (r.closed) r.closed.exitPrice = gapDownExit(r.closed.exitPrice, cur);
   if (r.nestedClosed) r.nestedClosed.exitPrice = gapDownExit(r.nestedClosed.exitPrice, cur);
   return r;
@@ -626,7 +636,7 @@ function stepBarLevelRaw(
         }
       } else if (s.nestedMode === "BAR1_ACTIVE") {
         if (breakoutShape(prev, cur, s.nestedRefHigh)) {
-          const nestedEntryPrice = s.nestedRefHigh + THRESH;
+          const nestedEntryPrice = gapUpEntry(s.nestedRefHigh + THRESH, cur);
           s.nestedRefHigh = cur.h;
           s.nestedRefLow = cur.l;
           s.nestedEntryDate = cur.date;
@@ -940,6 +950,7 @@ export class InvalidSarState {
 
 function stepInvalidSar(s: InvalidSarState, prev: Day, cur: Day): ReturnType<typeof stepInvalidSarRaw> {
   const r = stepInvalidSarRaw(s, prev, cur);
+  if (r.opened) r.opened.price = gapUpEntry(r.opened.price, cur);
   if (r.closed) r.closed.exitPrice = gapDownExit(r.closed.exitPrice, cur);
   return r;
 }

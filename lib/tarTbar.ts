@@ -117,7 +117,7 @@
 // there).
 
 import { THRESH, EPS, branchLabel, type Day, type HiddenEventLogEntry } from "./tzEngineWtf";
-import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, ReentryGate, gapDownExit, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
+import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, ReentryGate, gapDownExit, gapUpEntry, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
 
 function bar1Shape(prev: Day, cur: Day): boolean {
   return cur.l >= prev.l && cur.h > prev.h && cur.h - prev.h >= THRESH - EPS && cur.c >= prev.h;
@@ -415,6 +415,8 @@ function trackHH(s: LevelState, cur: Day) {
  * unrestricted rather than promoting). */
 function stepLevel(s: LevelState, prev: Day, cur: Day, sarExitPrice: number | null): ReturnType<typeof stepLevelRaw> {
   const r = stepLevelRaw(s, prev, cur, sarExitPrice);
+  // Gap-up entry rule (user's own, 2026-12-11): opens above the entry price -> entry at open + THRESH.
+  if (r.opened) r.opened.price = gapUpEntry(r.opened.price, cur);
   // Gap-down exit rule (user's own, 2026-12-11): opens below the exit price -> exit at the open.
   if (r.closed) r.closed.exitPrice = gapDownExit(r.closed.exitPrice, cur);
   if (r.nestedClosed) r.nestedClosed.exitPrice = gapDownExit(r.nestedClosed.exitPrice, cur);
@@ -587,7 +589,7 @@ function stepLevelRaw(
     } else if (breaksRef(prev, cur, s.nestedBar1RefHigh)) {
       // Ladder entry price: the ref as it stood before this candle, + THRESH --
       // not the escalation candle's own actual High (same convention as TAR->TBAR).
-      const nestedEntryPrice = s.nestedBar1RefHigh + THRESH;
+      const nestedEntryPrice = gapUpEntry(s.nestedBar1RefHigh + THRESH, cur);
       s.nestedBar2RefHigh = cur.h;
       s.nestedBar2RefLow = cur.l;
       s.nestedEntryDate = cur.date;
