@@ -117,7 +117,7 @@
 // there).
 
 import { THRESH, EPS, branchLabel, type Day, type HiddenEventLogEntry } from "./tzEngineWtf";
-import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, ReentryGate, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
+import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, ReentryGate, gapDownExit, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
 
 function bar1Shape(prev: Day, cur: Day): boolean {
   return cur.l >= prev.l && cur.h > prev.h && cur.h - prev.h >= THRESH - EPS && cur.c >= prev.h;
@@ -413,7 +413,15 @@ function trackHH(s: LevelState, cur: Day) {
  * BAR1->BAR2 cycle's own row (confirmed: gets its own visible row,
  * overlapping the outer row rather than replacing it, since it reforms
  * unrestricted rather than promoting). */
-function stepLevel(
+function stepLevel(s: LevelState, prev: Day, cur: Day, sarExitPrice: number | null): ReturnType<typeof stepLevelRaw> {
+  const r = stepLevelRaw(s, prev, cur, sarExitPrice);
+  // Gap-down exit rule (user's own, 2026-12-11): opens below the exit price -> exit at the open.
+  if (r.closed) r.closed.exitPrice = gapDownExit(r.closed.exitPrice, cur);
+  if (r.nestedClosed) r.nestedClosed.exitPrice = gapDownExit(r.nestedClosed.exitPrice, cur);
+  return r;
+}
+
+function stepLevelRaw(
   s: LevelState,
   prev: Day,
   cur: Day,
@@ -442,15 +450,17 @@ function stepLevel(
   // ever actually does anything once per window.
   if (s.sarKilled) return { opened, closed, nestedClosed };
   if (sarExitPrice !== null) {
+    // Exit at the higher of the SAR level and the entry's own SL level
+    // (user's rule, 2026-12-11) -- price falls through the higher one first.
     if (s.mode === "TAR_ENTRY_ACTIVE") {
-      closed = { exitType: "TAR EXIT", exitPrice: sarExitPrice };
+      closed = { exitType: "TAR EXIT", exitPrice: Math.max(sarExitPrice, s.tbarRefLow) };
     }
     if (s.nestedMode === "BAR2_ACTIVE") {
       nestedClosed = {
         exitType: "BAR EXIT",
         entryDate: s.nestedEntryDate as string,
         entryPrice: s.nestedEntryPrice as number,
-        exitPrice: sarExitPrice,
+        exitPrice: Math.max(sarExitPrice, s.nestedBar2RefLow),
         hh: s.nestedHH,
         hhDate: s.nestedHHDate as string,
       };
@@ -1658,11 +1668,11 @@ function findReinterpretedWindows(
   misclassifiedLetters: { letter: string; sinceDate: string; untilDate: string | null }[];
   invalidRearWindows: { letter: string; sinceDate: string; untilDate: string | null }[];
   hiddenPassthroughEvents: { date: string; label: string }[];
-  hiddenRed2SarCheckpoints: { letter: string; date: string; label: string; price: number; red2Date: string }[];
+  hiddenRed2SarCheckpoints: { letter: string; date: string; label: string; price: number; level?: number; red2Date: string }[];
   firstSarByGroup: { letter: string; red2Date: string; firstSarDate: string }[];
   everEscalatedDates: Map<string, string[]>;
   letterLineageConcludedWindows: { letter: string; sinceDate: string; untilDate: string | null }[];
-  barSl2SarCheckpoints: { letter: string; barSl2Label: string; barSl2Date: string; date: string; label: string; price: number }[];
+  barSl2SarCheckpoints: { letter: string; barSl2Label: string; barSl2Date: string; date: string; label: string; price: number; level?: number }[];
   wtfRed2Dates: { letter: string; date: string }[];
 } {
   const barSl2BackendLog: { label: string; date: string; low: number }[] = [];
@@ -1794,7 +1804,7 @@ function findReinterpretedWindows(
   const sar2DateBySl2Label = new Map<string, string | null>();
   // The same BAR-SL2-anchored SAR ladder results, exposed for display --
   // see computeTarTbar's own `barSl2SarCheckpoints` field.
-  const barSl2SarCheckpoints: { letter: string; barSl2Label: string; barSl2Date: string; date: string; label: string; price: number }[] = [];
+  const barSl2SarCheckpoints: { letter: string; barSl2Label: string; barSl2Date: string; date: string; label: string; price: number; level?: number }[] = [];
   for (const sl2 of barSl2Events) {
     const inst: WtfInstance = {
       family: "TZ BUY 2",
@@ -1812,7 +1822,7 @@ function findReinterpretedWindows(
     sar2DateBySl2Label.set(`${sl2.label}|${sl2.date}`, r !== null ? r.raceTriggeredDate : null);
     if (r !== null) {
       for (const c of r.checkpoints) {
-        barSl2SarCheckpoints.push({ letter: sl2.letter, barSl2Label: sl2.label, barSl2Date: sl2.date, date: c.date, label: c.label, price: c.price });
+        barSl2SarCheckpoints.push({ letter: sl2.letter, barSl2Label: sl2.label, barSl2Date: sl2.date, date: c.date, label: c.label, price: c.price, level: c.level });
       }
     }
   }
@@ -2372,7 +2382,7 @@ function findReinterpretedWindows(
   // 2025-06-16 SAR HH + SAR LL, 2025-06-19 SAR 2. postBarSl2Race is the
   // identical mechanism regardless of anchor event (generalized there
   // to accept a "RED2(" endEvent too).
-  const hiddenRed2SarCheckpoints: { letter: string; date: string; label: string; price: number; red2Date: string }[] = [];
+  const hiddenRed2SarCheckpoints: { letter: string; date: string; label: string; price: number; level?: number; red2Date: string }[] = [];
   const firstSarByGroup: { letter: string; red2Date: string; firstSarDate: string }[] = [];
   for (const e of hiddenEventLog) {
     if (e.event !== "RED2") continue;
@@ -2615,7 +2625,7 @@ function findReinterpretedWindows(
     const firstSar = sarResult.checkpoints.find((c) => c.label === "SAR");
     if (firstSar !== undefined) firstSarByGroup.push({ letter: e.letter, red2Date: e.date, firstSarDate: firstSar.date });
     for (const c of sarResult.checkpoints) {
-      hiddenRed2SarCheckpoints.push({ letter: e.letter, date: c.date, label: c.label, price: c.price, red2Date: e.date });
+      hiddenRed2SarCheckpoints.push({ letter: e.letter, date: c.date, label: c.label, price: c.price, level: c.level, red2Date: e.date });
     }
   }
 
@@ -2690,7 +2700,7 @@ export function computeTarTbar(
   // caller merges these into its DTF ledger the same way it already
   // merges a visible RED2's own checkpoints (computePrimeTrendCheckpoints),
   // just tagged by whatever convention it uses for that anchor.
-  hiddenRed2SarCheckpoints: { letter: string; date: string; label: string; price: number; red2Date: string }[];
+  hiddenRed2SarCheckpoints: { letter: string; date: string; label: string; price: number; level?: number; red2Date: string }[];
   // Backend-true TAR/TAR SL + its nested RED1/RED2 tracker, per window
   // -- see LevelState.checkpoints' own comment. No row is ever pushed
   // for a bare TAR that never escalates to TAR ENTRY (same Filter rule
@@ -2728,7 +2738,7 @@ export function computeTarTbar(
   // decide letterLineageConcludedWindows -- exposed for display. Covers
   // every backend BAR SL2, displayed or not; a caller shows a ladder only
   // when its own WTF "BAR SL2(label)" row is itself displayed.
-  barSl2SarCheckpoints: { letter: string; barSl2Label: string; barSl2Date: string; date: string; label: string; price: number }[];
+  barSl2SarCheckpoints: { letter: string; barSl2Label: string; barSl2Date: string; date: string; label: string; price: number; level?: number }[];
   // A standalone, fresh top-level TZ GREEN/RED/TZ BUY ladder simulated
   // over each letterLineageConcludedWindows stretch -- see this field's
   // own computation site below for the full derivation. A caller's WTF
@@ -2852,7 +2862,7 @@ export function computeTarTbar(
     else sarExitsByLetter.set(letter, [{ date, price }]);
   }
   for (const c of hiddenRed2SarCheckpointsUngated) {
-    if (c.label === "SAR") addSarExit(c.letter, c.date, c.price);
+    if (c.label === "SAR") addSarExit(c.letter, c.date, c.level ?? c.price);
   }
   // One BAR-SL2-anchored SAR ladder for the whole module: the exact one
   // findReinterpretedWindows already computes (DTF-aware trace) to decide
@@ -2882,7 +2892,7 @@ export function computeTarTbar(
   // only the RED2 one.
   const barSl2SarCheckpoints = barSl2SarCheckpointsBackend.filter((c) => visibleBarSl2Labels.has(c.barSl2Label));
   for (const c of barSl2SarCheckpoints) {
-    if (c.label === "SAR") addSarExit(c.letter, c.date, c.price);
+    if (c.label === "SAR") addSarExit(c.letter, c.date, c.level ?? c.price);
   }
   for (const list of sarExitsByLetter.values()) list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
@@ -3411,7 +3421,7 @@ export function computeTarTbar(
       // one consistent ladder rather than a gap.
       barSl2SarCheckpoints
         .filter((c) => coincidedWithBarSl2.has(`${c.letter}|${c.barSl2Date}`))
-        .map((c) => ({ letter: c.letter, date: c.date, label: c.label, price: c.price, red2Date: c.barSl2Date }))
+        .map((c) => ({ letter: c.letter, date: c.date, label: c.label, price: c.price, level: c.level, red2Date: c.barSl2Date }))
     );
 
   // Per-(letter, triggering RED2) "INVALID SAR ENTRY active" windows,

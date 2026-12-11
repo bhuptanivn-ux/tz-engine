@@ -414,7 +414,26 @@ class BarLevelState {
  * since that tier's own formation/reactivation, continuously updated by
  * quiet-climb tracking -- never just the literal high on the day it
  * first formed. */
+// Per the user's own rule (2026-12-11), the mirror of the gap-up entry
+// rule: a day that OPENS below a position's exit price cannot fill there --
+// the exit is that day's own open instead.
+export function gapDownExit(exitPrice: number, cur: Day): number {
+  return cur.o < exitPrice ? cur.o : exitPrice;
+}
+
 function stepBarLevel(
+  s: BarLevelState,
+  prev: Day,
+  cur: Day,
+  barTheoryOpenNow: boolean
+): ReturnType<typeof stepBarLevelRaw> {
+  const r = stepBarLevelRaw(s, prev, cur, barTheoryOpenNow);
+  if (r.closed) r.closed.exitPrice = gapDownExit(r.closed.exitPrice, cur);
+  if (r.nestedClosed) r.nestedClosed.exitPrice = gapDownExit(r.nestedClosed.exitPrice, cur);
+  return r;
+}
+
+function stepBarLevelRaw(
   s: BarLevelState,
   prev: Day,
   cur: Day,
@@ -919,7 +938,13 @@ export class InvalidSarState {
   }
 }
 
-function stepInvalidSar(
+function stepInvalidSar(s: InvalidSarState, prev: Day, cur: Day): ReturnType<typeof stepInvalidSarRaw> {
+  const r = stepInvalidSarRaw(s, prev, cur);
+  if (r.closed) r.closed.exitPrice = gapDownExit(r.closed.exitPrice, cur);
+  return r;
+}
+
+function stepInvalidSarRaw(
   s: InvalidSarState,
   prev: Day,
   cur: Day
@@ -936,6 +961,8 @@ function stepInvalidSar(
   // terminal "SAR 2" -- fires only when a "SAR SL" happened since the
   // last real SAR (see InvalidSarState.sarSlSinceLastSar's own comment).
   freshSarNow: boolean;
+  // The level a fresh SAR re-arm broke (see PostBarSl2Checkpoint.level).
+  sarLevel: number | null;
   // The bare, pre-escalation "INVALID SAR SL" (INVALID_SAR_ACTIVE's own
   // decisive SL, reforming unrestricted via SEEK_REFORM) -- a real,
   // named event (see this case's own comment below), but one that
@@ -954,6 +981,7 @@ function stepInvalidSar(
   let sar2Now = false;
   let invalidSar2Now = false;
   let freshSarNow = false;
+  let sarLevel: number | null = null;
   let invalidSarSlNow = false;
   let opened: { price: number } | null = null;
   let closed: { exitType: string; exitPrice: number } | null = null;
@@ -1038,6 +1066,7 @@ function stepInvalidSar(
         // refLow (14127, via 2025-06-16's ordinary "SAR LL").
         if (s.sarSlSinceLastSar) {
           freshSarNow = true;
+          sarLevel = s.refLow;
           s.refHigh = cur.h;
           s.refLow = cur.l;
           s.sarSlSinceLastSar = false;
@@ -1186,6 +1215,7 @@ function stepInvalidSar(
       if (slShape(cur, s.reformFloor)) {
         if (cur.l <= s.historicalFloor && cur.c <= s.historicalFloor + EPS) {
           freshSarNow = true;
+          sarLevel = Math.min(s.reformFloor, s.historicalFloor);
           s.refHigh = cur.h;
           // The re-formed SAR's own reference low is THIS day's own Low,
           // same as every other SAR (the first SAR and SEEK_INVALID's own
@@ -1349,7 +1379,7 @@ function stepInvalidSar(
   // InvalidSarState.historicalFloor's own comment.
   if (cur.l < s.historicalFloor) s.historicalFloor = cur.l;
 
-  return { invalidSarNow, sarSlNow, sar2Now, invalidSar2Now, freshSarNow, invalidSarSlNow, opened, closed };
+  return { invalidSarNow, sarSlNow, sar2Now, invalidSar2Now, freshSarNow, sarLevel, invalidSarSlNow, opened, closed };
 }
 
 /** The single, shared checkpoint-recording rule for one stepInvalidSar
@@ -1394,7 +1424,7 @@ function checkpointForInvalidSarStep(
     ];
   if (result.invalidSarSlNow) return [{ date: cur.date, label: "INVALID SAR SL", price: cur.l }];
   if (result.sarSlNow) return [{ date: cur.date, label: "SAR SL", price: cur.h }];
-  if (result.freshSarNow) return [{ date: cur.date, label: "SAR", price: cur.l }];
+  if (result.freshSarNow) return [{ date: cur.date, label: "SAR", price: cur.l, level: result.sarLevel ?? undefined }];
   if (result.opened) {
     // Per the user's own later correction (reversing the earlier explicit
     // "bring back the full ladder" decision above): a reactivation after
@@ -2275,6 +2305,11 @@ export interface PostBarSl2Checkpoint {
   date: string;
   label: PostBarSl2CheckpointLabel;
   price: number;
+  // "SAR" only: the reference level the day decisively broke to fire
+  // this SAR (price is that day's own Low). A position closed by this
+  // SAR exits at the higher of this level and its own SL level -- per the
+  // user's own rule (2026-12-11): "Use the higher of the SL and SAR level".
+  level?: number;
 }
 
 export interface PostBarSl2Result {
@@ -2536,7 +2571,7 @@ function postBarSl2RaceRaw(
       // same decisive-breach/quiet-ratchet-down shape as the ordinary
       // RED2-anchored SAR watch above, no "something open" gate.
       if (slShape(cur, sarRefLow)) {
-        if (activeNow) result.checkpoints.push({ date: cur.date, label: "SAR", price: cur.l });
+        if (activeNow) result.checkpoints.push({ date: cur.date, label: "SAR", price: cur.l, level: sarRefLow });
         else originSuppressed = true;
         invalidSarState = new InvalidSarState(cur.h, cur.l);
       } else if (cur.l < sarRefLow) {
@@ -3204,7 +3239,7 @@ function simulateDtfAll(
     const shouldEvaluateSarFire = primeTrendActiveNow;
     if (sarRefLow !== null) {
       if (shouldEvaluateSarFire && slShape(cur, sarRefLow)) {
-        sarCheckpoints.push({ date: cur.date, label: "SAR", price: cur.l });
+        sarCheckpoints.push({ date: cur.date, label: "SAR", price: cur.l, level: sarRefLow });
         // Captured BEFORE sarFired is overwritten below -- distinguishes
         // the very first SAR ever (never "SAR 2") from a later one.
         const sarFiredAlready = sarFired;
@@ -3226,7 +3261,9 @@ function simulateDtfAll(
             barState.rowEntryPrice as number,
             "DTF SAR",
             cur.date,
-            sarRefLow,
+            // Higher of the SAR level and BAR ENTRY's own SL level (user's
+            // rule, 2026-12-11) -- price falls through the higher one first.
+            gapDownExit(Math.max(sarRefLow, barState.barEntryRefLow - THRESH), cur),
             barState.rowHH,
             barState.rowHHDate
           );
@@ -3273,7 +3310,7 @@ function simulateDtfAll(
             invalidSarState.rowEntryPrice as number,
             "DTF SAR",
             cur.date,
-            sarRefLow,
+            gapDownExit(Math.max(sarRefLow, invalidSarState.refLow - THRESH), cur),
             invalidSarState.rowHH,
             invalidSarState.rowHHDate
           );
