@@ -14,11 +14,9 @@
 // `dayDoubts` so a report can show it):
 //
 // House: TZ GREEN (green candle) -> RED1 -> RED2 -> TZ BUY (green candle).
-//   Before RED2, TZ GREEN SL ends the house and a new TZ GREEN may start.
-//   After RED2, TZ GREEN SL (SL of TZ GREEN's reference low) does not: the
-//   SL candle's low becomes the reference (TZ GREEN SL LL lowers it), and only
-//   TZ GREEN SL 2 (a decisive close below it) ends the house, after which a
-//   new TZ GREEN may start. TZ GREEN HH is tracked, not recorded.
+//   TZ GREEN SL (SL of TZ GREEN's reference low, TZ GREEN LL lowers it), at
+//   any stage, ends the house and every later house: no REAR or any later
+//   event. A new TZ GREEN may start. TZ GREEN HH is tracked, not recorded.
 // Phase 1 (TZ level), stage 1 = TZ BUY (or REAR A), stage 2 = TZ BUY ENTRY:
 //   TZ BUY ENTRY: breakout over TZ BUY's high (or over REAR A's high).
 //   Bare TZ BUY SL (no TZ BUY ENTRY yet): TZ BUY again on the next green candle.
@@ -49,8 +47,11 @@
 //     the low is BAR SL 2. After it, an SL below the low is BAR SL again
 //     (reactivation: a new BAR SL candle and a new ghost cycle). The level is
 //     dead after INVALID BAR SL AND a newer BAR -> BAR ENTRY (normal or
-//     ghost), in either order. Several levels can be live. BAR SL 2 happens
-//     once: the race starts, the ghost cycle ends, no INVALID BAR SL.
+//     ghost), in either order. Several levels can be live.
+//   BAR SL 2: the ghost cycle ends and the next green candle is BAR. No
+//     INVALID on BAR SL 2. BAR SL 3 (a decisive close below the BAR SL 2
+//     candle's low, BAR SL2 LL lowers it) stays possible until a new BAR ->
+//     BAR ENTRY confirms with RED1 -> RED2 since the previous BAR ENTRY.
 //   Ghost BAR cycle (hidden, in `dayHidden`; the same BAR theory, it only
 //     follows a BAR SL): ghost BAR on the next green candle -> ghost BAR ENTRY
 //     above its high -> RED1 -> RED2 -> the next green candle is a shown BAR
@@ -60,10 +61,8 @@
 //     (hidden) unless the RED2 has completed. Ghost BAR SL after its ghost
 //     BAR ENTRY is a BAR SL: a new level and a new ghost cycle. INVALID BAR
 //     SL does not change the ghost status.
-//   BAR SL 2 (a decisive close below a live level): the race -- REAR B
-//     above BAR ENTRY's running high, then BAR ENTRY above that REAR, vs a new
-//     house, same rules as above; the ENTRY above REAR B is REAR ENTRY. Until
-//     then no new BAR1 and the RED gate pauses.
+//   BAR SL 3: the race -- REAR B above BAR ENTRY's running high, then REAR
+//     ENTRY above that REAR. Until then no new BAR1 and the RED gate pauses.
 //   REAR (A or B) is the lineage's reactivation stage 1; there is no REAR SL
 //     2. Bare REAR SL: REAR again above that REAR's running high. REAR SL
 //     after the ENTRY above it: REAR again above that ENTRY's reference high
@@ -71,12 +70,14 @@
 //   A TZ BUY ENTRY SL during that race drops REAR B; the race goes on while
 //     TZ BUY is active (TZ BUY ENTRY again on the next green candle). TZ BUY
 //     SL as well: the TZ BUY SL race (REAR A).
-// Race: it continues until a house reaches BAR ENTRY after a BAR -- this
-//   house: REAR -> REAR ENTRY -> RED1 -> RED2 -> BAR -> BAR ENTRY; the new
-//   house: ... TZ BUY ENTRY -> RED1 -> RED2 -> BAR -> BAR ENTRY. The new house
-//   is shown while the race is open. This house first (or the same day): the
-//   new house terminates. The new house first: this house goes dormant
-//   (keeps running in the background, nothing of it is shown).
+// Race (after TZ BUY SL 2 or BAR SL 3). This house wins at its 1st BAR ENTRY
+//   after REAR ENTRY (REAR -> REAR ENTRY -> RED1 -> RED2 -> BAR -> BAR
+//   ENTRY). The new house wins at its TZ BUY ENTRY after a BAR SL 3, or at
+//   BAR ENTRY after its TZ BUY ENTRY after a TZ BUY SL 2. The new house is
+//   shown while the race is open. This house first (or the same day): the
+//   new house terminates. The new house first: this house goes dormant (keeps
+//   running in the background, nothing shown; its REAR level only ratchets
+//   up with every new high).
 
 import { THRESH, EPS, type Day, type HistoryRowLike } from "./tzEngineWtf";
 
@@ -173,6 +174,9 @@ export class BarSlLevel {
   /** A newer BAR -> BAR ENTRY (normal or ghost) has confirmed. With `invalid`
    * the level (the earlier lineage) is dead. */
   newerEntry = false;
+  /** BAR SL 2 candle (BAR SL2 LL lowers its low): BAR SL 3 is a decisive
+   * close below it. No INVALID on BAR SL 2. */
+  sl2: Tier | null = null;
   constructor(
     public label: string,
     public refHigh: number,
@@ -231,8 +235,11 @@ export class TzLevel {
   barEntryEver = false;
   /** The ghost BAR cycle after a BAR SL, if any. */
   ghost: Ghost | null = null;
-  /** Live BAR SL levels (BAR SL 2 / INVALID BAR SL). */
+  /** Live BAR SL levels (BAR SL 2 / BAR SL 3 / INVALID BAR SL). */
   barSlLevels: BarSlLevel[] = [];
+  /** A RED2 has completed since the last BAR ENTRY: the next BAR -> BAR
+   * ENTRY closes the door on BAR SL 3 below an earlier BAR SL 2. */
+  red2SinceEntry = false;
   constructor(refHigh: number, refLow: number) {
     this.s1 = new Stage1("TZ BUY", refHigh, refLow);
   }
@@ -245,6 +252,7 @@ export class TzLevel {
     this.barEntryEver = false;
     this.ghost = null;
     this.barSlLevels = [];
+    this.red2SinceEntry = false;
   }
 
   /** BAR is not considered while TZ BUY ENTRY is not active. */
@@ -254,6 +262,7 @@ export class TzLevel {
     this.barEntryEver = false;
     this.ghost = null;
     this.barSlLevels = [];
+    this.red2SinceEntry = false;
   }
 }
 
@@ -261,6 +270,9 @@ export class TzLevel {
  * BAR ENTRY after a BAR wins. */
 export class Race {
   open = true;
+  /** "TZ": after TZ BUY SL 2 (the new house wins at BAR ENTRY after its TZ
+   * BUY ENTRY). "BAR": after BAR SL 3 (the new house wins at TZ BUY ENTRY). */
+  constructor(public kind: "TZ" | "BAR") {}
 }
 
 /** One house: TZ GREEN -> ... */
@@ -269,9 +281,8 @@ export class Cycle {
   red: Red | null = null;
   tz: TzLevel | null = null;
   race: Race | null = null;
-  /** TZ GREEN SL: the SL candle's low becomes the reference (TZ GREEN SL LL
-   * lowers it). The house carries on; only TZ GREEN SL 2 ends it. */
-  greenSl: Tier | null = null;
+  /** Set on the day TZ GREEN SL ends this cycle (every later cycle ends too). */
+  greenSlToday = false;
   /** Lost a race: keeps running in the background, nothing of it is shown. */
   dormant = false;
   constructor(public seq: number, public refHigh: number, public refLow: number) {}
@@ -307,7 +318,17 @@ export class DtfBarTheoryEngine {
     for (const cyc of this.cycles) {
       if (!cyc.active) continue;
       this.cur = cyc;
+      cyc.greenSlToday = false;
       byCycle.set(cyc, this.evalHouse(cyc, prev, cur));
+    }
+    // TZ GREEN SL ends that cycle and every later cycle (user-confirmed).
+    for (const g of this.cycles) {
+      if (!g.greenSlToday) continue;
+      for (const c of this.cycles) {
+        if (c.seq <= g.seq || !c.active) continue;
+        c.active = false;
+        byCycle.delete(c);
+      }
     }
 
     // Races (after TZ BUY SL or BAR SL 2): they continue until a house reaches
@@ -317,6 +338,7 @@ export class DtfBarTheoryEngine {
     // same day: the new house terminates. The new house first: this house
     // goes dormant (keeps running in the background, nothing shown).
     const barEntryToday = (c: Cycle) => (byCycle.get(c) ?? []).some(isBarEntryEvent);
+    const tzBuyEntryToday = (c: Cycle) => (byCycle.get(c) ?? []).includes("TZ BUY ENTRY");
     for (const old of this.cycles) {
       if (!old.active || old.dormant || !old.race?.open) continue;
       const younger = this.cycles.filter((c) => c.seq > old.seq && c.active && !c.dormant);
@@ -326,7 +348,7 @@ export class DtfBarTheoryEngine {
           c.active = false;
           byCycle.delete(c);
         }
-      } else if (younger.some(barEntryToday)) {
+      } else if (younger.some(old.race.kind === "BAR" ? tzBuyEntryToday : barEntryToday)) {
         old.race.open = false;
         old.dormant = true;
       }
@@ -365,8 +387,8 @@ export class DtfBarTheoryEngine {
     if (this.cur !== null) this.dayDoubts.push({ seq: this.cur.seq, doubt: text });
   }
 
-  private openRace(cyc: Cycle): void {
-    if (cyc.race === null || !cyc.race.open) cyc.race = new Race();
+  private openRace(cyc: Cycle, kind: "TZ" | "BAR"): void {
+    if (cyc.race === null || !cyc.race.open) cyc.race = new Race(kind);
   }
 
 
@@ -382,37 +404,17 @@ export class DtfBarTheoryEngine {
       redEv = this.evalRed(cyc.red, prev, cur);
       if (redEv.includes("INVALID RED1")) cyc.red = null;
     }
-    if (cyc.greenSl === null) {
-      if (isSl(cur, cyc.refLow)) {
-        // Before RED2 (bare TZ GREEN, or RED1 only) TZ GREEN SL ends the house
-        // and a new one may start. After RED2 it does not; only TZ GREEN SL 2
-        // does (user-confirmed).
-        const red2Done = tz !== null || (cyc.red !== null && !cyc.red.active);
-        if (!red2Done) {
-          cyc.active = false;
-          return ["TZ GREEN SL"];
-        }
-        cyc.greenSl = new Tier(cur.h, cur.l);
-        ev.push("TZ GREEN SL");
-      } else {
-        const low = quietLl(cur, cyc.refLow);
-        if (low !== null) {
-          cyc.refLow = low;
-          if (tz === null || !tz.s1.alive) ev.push("TZ GREEN LL");
-        }
-      }
-    } else {
-      // TZ GREEN SL 2 (same old SL -> SL 2 rule): ends the house, and a new
-      // TZ GREEN may start.
-      if (isSl(cur, cyc.greenSl.refLow)) {
-        cyc.active = false;
-        return ["TZ GREEN SL2"];
-      }
-      const low = quietLl(cur, cyc.greenSl.refLow);
-      if (low !== null) {
-        cyc.greenSl.refLow = low;
-        ev.push("TZ GREEN SL LL");
-      }
+    // TZ GREEN SL at any stage ends this cycle and every later cycle: no REAR
+    // or any later event; a new cycle may start (user-confirmed).
+    if (isSl(cur, cyc.refLow)) {
+      cyc.active = false;
+      cyc.greenSlToday = true;
+      return ["TZ GREEN SL"];
+    }
+    const low = quietLl(cur, cyc.refLow);
+    if (low !== null) {
+      cyc.refLow = low;
+      if (tz === null || !tz.s1.alive) ev.push("TZ GREEN LL");
     }
 
     if (tz === null) {
@@ -471,6 +473,7 @@ export class DtfBarTheoryEngine {
       // RED2 arms BAR1 only while TZ BUY ENTRY is active (user-confirmed). In
       // the ghost cycle, a RED2 after the ghost BAR ENTRY (ghost BAR alive)
       // makes the next green candle a shown BAR.
+      tz.red2SinceEntry = true;
       const g = tz.ghost;
       if (g !== null) {
         if (g.entryEver && g.bar !== null && !g.bar.sl) g.red2 = true;
@@ -526,7 +529,7 @@ export class DtfBarTheoryEngine {
         tz.buySl = null;
         if (cur.h > tz.entryTop) tz.entryTop = cur.h;
         tz.seek = new RearSeek(tz.entryTop, false, "TZ BUY ENTRY");
-        this.openRace(cyc);
+        this.openRace(cyc, "TZ");
         return ["TZ BUY SL2"];
       }
       const bl = quietLl(cur, b.refLow);
@@ -624,7 +627,7 @@ export class DtfBarTheoryEngine {
           // REAR A SL after its REAR ENTRY: REAR again above REAR ENTRY's
           // reference high, back in the race (no REAR SL 2).
           tz.seek = new RearSeek(tz.entryTop, false, en);
-          this.openRace(cyc);
+          this.openRace(cyc, "TZ");
         }
       }
       tz.resetBarStage();
@@ -713,7 +716,11 @@ export class DtfBarTheoryEngine {
       const stop = this.evalLineage(cyc, tz, lin, prev, cur, ev);
       if (stop) break;
     }
-    if (ev.slice(start).some(isBarEntryEvent)) this.markBarEntry(tz);
+    if (ev.slice(start).some(isBarEntryEvent)) {
+      this.markBarEntry(tz);
+      if (tz.red2SinceEntry) tz.barSlLevels = tz.barSlLevels.filter((lv) => lv.sl2 === null);
+      tz.red2SinceEntry = false;
+    }
     if (tz.ghost !== null && !ev.some((e) => /^BAR SL\(/.test(e))) ev.push(...this.evalGhost(tz, prev, cur));
     return ev;
   }
@@ -728,12 +735,12 @@ export class DtfBarTheoryEngine {
   /** The live BAR SL levels: BAR SL 2 (opens the race; returns true),
    * BAR SL LL, INVALID BAR SL (hidden) and the silent running high. */
   private evalBarSlLevels(cyc: Cycle, tz: TzLevel, cur: Day, ev: string[]): boolean {
-    // BAR SL 2: a decisive close below a live BAR SL (no INVALID BAR SL on
-    // it). It happens once: the race opens and every level is cleared.
-    const hit = tz.barSlLevels.find((lv) => !lv.invalid && isSl(cur, lv.refLow));
+    // BAR SL 3: a decisive close below a live BAR SL 2 (user-confirmed). It
+    // happens once: the race opens and every level is cleared.
+    const hit = tz.barSlLevels.find((lv) => lv.sl2 !== null && isSl(cur, lv.sl2.refLow));
     if (hit !== undefined) {
-      // From BAR SL 2 the house only moves via REAR -> BAR ENTRY (user-
-      // confirmed): other BAR rounds and the RED gate stop until then.
+      // From BAR SL 3 the house only moves via REAR -> REAR ENTRY -> RED1 ->
+      // RED2 -> BAR -> BAR ENTRY: other BAR rounds and the RED gate stop.
       const lin = new BarLineage(hit.label, hit.refHigh, hit.refLow);
       lin.bar2 = new Tier(hit.barTop, hit.refLow);
       lin.bar2.sl = true;
@@ -747,14 +754,28 @@ export class DtfBarTheoryEngine {
       tz.barPending = false;
       tz.redSeek = false;
       tz.red = null;
-      this.openRace(cyc);
-      ev.push(`BAR SL2(${hit.label})`);
+      this.openRace(cyc, "BAR");
+      ev.push(`BAR SL3(${hit.label})`);
       return true;
+    }
+    // BAR SL 2: a decisive close below a live BAR SL (no INVALID BAR SL on
+    // it). The next green candle is BAR; BAR SL 3 stays possible below this
+    // BAR SL 2 until a new BAR -> BAR ENTRY confirms with RED1 -> RED2 since
+    // the previous BAR ENTRY (user-confirmed).
+    let sl2Today: BarSlLevel | null = null;
+    const s2 = tz.barSlLevels.find((lv) => lv.sl2 === null && !lv.invalid && isSl(cur, lv.refLow));
+    if (s2 !== undefined) {
+      s2.sl2 = new Tier(cur.h, cur.l);
+      sl2Today = s2;
+      tz.ghost = null;
+      tz.barLineages = [];
+      tz.barPending = true;
+      ev.push(`BAR SL2(${s2.label})`);
     }
     // After INVALID BAR SL (once per BAR SL), the BAR SL reactivates: an SL
     // below the earlier BAR SL low is BAR SL again (a new BAR SL candle,
     // INVALID BAR SL / BAR SL 2 measured from it, and a new ghost cycle).
-    const re = tz.barSlLevels.find((lv) => lv.invalid && isSl(cur, lv.refLow));
+    const re = sl2Today === null ? tz.barSlLevels.find((lv) => lv.sl2 === null && lv.invalid && isSl(cur, lv.refLow)) : undefined;
     let fresh: BarSlLevel | null = null;
     if (re !== undefined) {
       fresh = new BarSlLevel(re.label, cur.h, cur.l, Math.max(re.barTop, cur.h), re.ghostBorn);
@@ -766,7 +787,15 @@ export class DtfBarTheoryEngine {
     }
     for (const lv of tz.barSlLevels) {
       if (cur.h > lv.barTop) lv.barTop = cur.h;
-      if (lv === fresh) continue; // today's BAR SL candle
+      if (lv === fresh || lv === sl2Today) continue; // today's SL candle
+      if (lv.sl2 !== null) {
+        const l2 = quietLl(cur, lv.sl2.refLow);
+        if (l2 !== null) {
+          lv.sl2.refLow = l2;
+          ev.push(`BAR SL2 LL(${lv.label})`);
+        }
+        continue; // no INVALID on BAR SL 2
+      }
       const l = quietLl(cur, lv.refLow);
       if (l !== null) {
         lv.refLow = l;
@@ -837,6 +866,7 @@ export class DtfBarTheoryEngine {
         // RED1 -> RED2 is sought after the ghost BAR ENTRY.
         tz.red = null;
         tz.redSeek = true;
+        tz.red2SinceEntry = false;
         this.markBarEntry(tz);
         this.hidden("GHOST BAR ENTRY");
       } else if (cur.h > bar.refHigh) bar.refHigh = cur.h;
@@ -929,7 +959,7 @@ export class DtfBarTheoryEngine {
         tz.barPending = false;
         tz.redSeek = false;
         tz.red = null;
-        this.openRace(cyc);
+        this.openRace(cyc, "BAR");
         return true;
       }
       const lr = quietLl(cur, lin.refLow);
