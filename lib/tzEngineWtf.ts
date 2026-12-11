@@ -2562,7 +2562,14 @@ export class TZEngine {
             // 6243.6 all-time-high reference (genuinely correct, not a
             // bug) -- but the real, price-verified RED1(A) 2022-09-19 /
             // RED2(A) 2022-12-05 must still be reachable.
-            buy.awaitingBar2SinceRed2 = false;
+            // ...but only when no NEWER BAR attempt has formed since:
+            // that newer BAR (formed off the last RED1-RED2) is the one
+            // whose own BAR 2 must come before the next RED1 -- "RED1-RED2
+            // cannot occur for BARE BAR". Confirmed real-data
+            // (WOCKPHARMA, letter A): BAR(A.2) 28/11/11 is bare when
+            // BAR SL2(A.1) confirms 02/01/12, so no RED1(A) there.
+            const newerAttempt = buy.barLineages.indexOf(lin) < buy.barLineages.length - 1;
+            if (!newerAttempt) buy.awaitingBar2SinceRed2 = false;
             // Backend-truth log, independent of bornDormant text
             // suppression below -- confirmed real-data (DIXON.NS branch
             // B.3): a BAR SL2 can fire for a sub-lineage that was itself
@@ -2625,7 +2632,17 @@ export class TZEngine {
           perLineageEv.set(label, []);
         }
       }
-      buy.barLineages = buy.barLineages.filter((l) => l.sl === null || l.sl.sl2);
+      // A bare (never-escalated) lineage that is NEWER than every lineage
+      // reaching BAR SL2 today is the most recent BAR attempt: its own
+      // plain BAR SL already reopened the door for a fresh BAR on the
+      // next entry-shape candle, and an OLDER lineage's later BAR SL2
+      // must not take that away (WOCKPHARMA, letter A: BAR(A.2)
+      // 28/11/11 -> BAR SL(A.2) 12/12/11, then BAR SL2(A.1) 02/01/12).
+      let lastSl2Idx = -1;
+      buy.barLineages.forEach((l, i) => { if (l.sl !== null && l.sl.sl2) lastSl2Idx = i; });
+      buy.barLineages = buy.barLineages.filter(
+        (l, i) => l.sl === null || l.sl.sl2 || (l.bar2 === null && i > lastSl2Idx)
+      );
     }
 
     let ev: string[] = [...preEv];
