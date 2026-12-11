@@ -25,10 +25,13 @@
 //   TZ BUY ENTRY SL, TZ BUY active: TZ BUY ENTRY again on the next green
 //     candle. Meanwhile every new high above the highest high since the
 //     earlier TZ BUY ENTRY is INVALID TZ BUY ENTRY HH.
-//   TZ BUY SL (TZ BUY ENTRY SL included) starts the race: this house's REAR A
-//     above that highest high, then REAR ENTRY above REAR A's high (REAR A
-//     then acts as TZ BUY). A REAR A SL before its REAR ENTRY: the next REAR
-//     must clear that REAR's running high.
+//   TZ BUY SL after TZ BUY ENTRY (TZ BUY ENTRY SL included): the next green
+//     candle is TZ BUY again (same house) unless TZ BUY SL 2 (a decisive close
+//     below the TZ BUY SL candle's low, moved down by TZ BUY SL LL) confirms
+//     first. TZ BUY SL 2 starts the race: this house's REAR A above that
+//     highest high, then REAR ENTRY above REAR A's high (REAR A then acts as
+//     TZ BUY). A REAR A SL before its REAR ENTRY: the next REAR must clear
+//     that REAR's running high.
 //   RED2 arms BAR1 only while TZ BUY ENTRY is active.
 // BAR level (only while TZ BUY ENTRY is active). RED1 -> RED2 -> BAR1 (green
 //   candle) -> BAR ENTRY (above BAR1's high), in a loop; the previous BAR
@@ -210,6 +213,10 @@ export class TzLevel {
   /** A bare TZ BUY SL (no TZ BUY ENTRY yet): TZ BUY again on the next green
    * candle. */
   bareSl = false;
+  /** TZ BUY SL after TZ BUY ENTRY: the SL candle (TZ BUY SL LL lowers its
+   * low). The next green candle is TZ BUY again (same house); TZ BUY SL 2 (a
+   * decisive close below it) brings REAR A and the race. */
+  buySl: Tier | null = null;
   entry: Tier | null = null;
   /** Highest high since the earlier TZ BUY ENTRY (INVALID TZ BUY ENTRY HH
    * raises it): the race REAR after TZ BUY SL must clear it. */
@@ -510,7 +517,39 @@ export class DtfBarTheoryEngine {
       return ev;
     }
 
-    // After TZ BUY SL: the race REAR, until TZ BUY ENTRY forms above it.
+    // TZ BUY SL after TZ BUY ENTRY (user-confirmed): TZ BUY again on the next
+    // green candle (same house), unless TZ BUY SL 2 confirms first -- then
+    // REAR A and the race.
+    if (tz.buySl !== null) {
+      const b = tz.buySl;
+      if (isSl(cur, b.refLow)) {
+        tz.buySl = null;
+        if (cur.h > tz.entryTop) tz.entryTop = cur.h;
+        tz.seek = new RearSeek(tz.entryTop, false, "TZ BUY ENTRY");
+        this.openRace(cyc);
+        return ["TZ BUY SL2"];
+      }
+      const bl = quietLl(cur, b.refLow);
+      if (bl !== null) {
+        b.refLow = bl;
+        ev.push("TZ BUY SL LL");
+      }
+      if (green(prev, cur)) {
+        tz.buySl = null;
+        tz.entry = null;
+        tz.s1 = new Stage1("TZ BUY", cur.h, cur.l);
+        ev.push("TZ BUY");
+        return ev;
+      }
+      if (cur.h > tz.entryTop) {
+        tz.entryTop = cur.h;
+        ev.push("INVALID TZ BUY ENTRY HH");
+      }
+      return ev;
+    }
+
+    // After TZ BUY SL 2 (or REAR A SL): the race REAR, until REAR ENTRY forms
+    // above it.
     if (tz.seek !== null) {
       const s = tz.seek;
       if (s.rear !== null) {
@@ -574,14 +613,19 @@ export class DtfBarTheoryEngine {
         tz.bareSl = true;
         ev.push("TZ BUY SL");
       } else {
-        // Stage 1 SL (TZ BUY ENTRY SL included) starts the race: this house's
-        // REAR above the highest high since the earlier TZ BUY ENTRY vs a new
-        // house's TZ BUY (user-confirmed).
         if (!tz.entry.sl) ev.push(`${en} SL`);
         ev.push(`${s1.kind} SL`);
         if (cur.h > tz.entryTop) tz.entryTop = cur.h;
-        tz.seek = new RearSeek(tz.entryTop, false, en);
-        this.openRace(cyc);
+        if (s1.kind === "TZ BUY") {
+          // TZ BUY SL after TZ BUY ENTRY: wait for TZ BUY SL 2 or the next
+          // green candle (see tz.buySl above).
+          tz.buySl = new Tier(cur.h, cur.l);
+        } else {
+          // REAR A SL after its REAR ENTRY: REAR again above REAR ENTRY's
+          // reference high, back in the race (no REAR SL 2).
+          tz.seek = new RearSeek(tz.entryTop, false, en);
+          this.openRace(cyc);
+        }
       }
       tz.resetBarStage();
       return ev;
