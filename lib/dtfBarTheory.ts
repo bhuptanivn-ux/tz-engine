@@ -45,22 +45,14 @@
 //     for INVALID BAR SL (H >= running high + 0.20, C >= running high;
 //     hidden; once per BAR SL). Before INVALID BAR SL, a decisive close below
 //     the low is BAR SL 2. After it, an SL below the low is BAR SL again
-//     (reactivation: a new BAR SL candle and a new ghost cycle). The level is
-//     dead after INVALID BAR SL AND a newer BAR -> BAR ENTRY (normal or
-//     ghost), in either order. Several levels can be live.
-//   BAR SL 2: the ghost cycle ends and the next green candle is BAR. No
+//     (reactivation: a new BAR SL candle). The level is dead after INVALID
+//     BAR SL AND a newer BAR -> BAR ENTRY, in either order. Several levels
+//     can be live. After BAR SL (and BAR SL again) the next green candle is
+//     BAR (shown).
+//   BAR SL 2: the next green candle is BAR. No
 //     INVALID on BAR SL 2. BAR SL 3 (a decisive close below the BAR SL 2
 //     candle's low, BAR SL2 LL lowers it) stays possible until a new BAR ->
 //     BAR ENTRY confirms with RED1 -> RED2 since the previous BAR ENTRY.
-//   Ghost BAR cycle (hidden, in `dayHidden`; the same BAR theory, it only
-//     follows a BAR SL): ghost BAR on the next green candle -> ghost BAR ENTRY
-//     above its high -> RED1 -> RED2 -> the next green candle is a shown BAR
-//     (provided the ghost BAR has not SL'd), and the normal loop resumes.
-//     Bare ghost BAR SL: ghost BAR again on the next green candle (no level).
-//     Ghost BAR ENTRY SL: ghost BAR ENTRY again on the next green candle
-//     (hidden) unless the RED2 has completed. Ghost BAR SL after its ghost
-//     BAR ENTRY is a BAR SL: a new level and a new ghost cycle. INVALID BAR
-//     SL does not change the ghost status.
 //   BAR SL 3: the race -- REAR B above BAR ENTRY's running high, then REAR
 //     ENTRY above that REAR. Until then no new BAR1 and the RED gate pauses.
 //   REAR (A or B) is the lineage's reactivation stage 1; there is no REAR SL
@@ -170,7 +162,7 @@ export class BarSlLevel {
   /** INVALID BAR SL has occurred (once per BAR SL): no BAR SL 2 from it; an
    * SL below its low is BAR SL again (reactivation). */
   invalid = false;
-  /** A newer BAR -> BAR ENTRY (normal or ghost) has confirmed. With `invalid`
+  /** A newer BAR -> BAR ENTRY has confirmed. With `invalid`
    * the level (the earlier lineage) is dead. */
   newerEntry = false;
   /** BAR SL 2 candle (BAR SL2 LL lowers its low): BAR SL 3 is a decisive
@@ -180,26 +172,9 @@ export class BarSlLevel {
     public label: string,
     public refHigh: number,
     public refLow: number,
-    /** BAR ENTRY's running high (the race REAR after BAR SL 2 must clear it). */
+    /** BAR ENTRY's running high (the race REAR after BAR SL 3 must clear it). */
     public barTop: number,
-    /** Set by a ghost BAR SL: its LL events stay hidden. */
-    public ghostBorn: boolean,
   ) {}
-}
-
-/** The ghost BAR cycle after a BAR SL: kept in the back end, not shown. */
-export class Ghost {
-  /** The ghost BAR (null / SL'd: the next green candle forms one). */
-  bar: Tier | null = null;
-  /** This ghost BAR has reached ghost BAR ENTRY (its SL is then a BAR SL). */
-  entryEver = false;
-  /** The ghost BAR ENTRY (breakout over the ghost BAR's reference high). */
-  entry: Tier | null = null;
-  /** Ghost BAR ENTRY's running high. */
-  top = 0;
-  /** RED1 -> RED2 has completed after the ghost BAR ENTRY. */
-  red2 = false;
-  constructor(public label: string) {}
 }
 
 /** Stage 1 at the TZ level: TZ BUY, or REAR A (the race REAR after TZ BUY
@@ -232,8 +207,6 @@ export class TzLevel {
   barGen = 0;
   barDeadLabels = new Set<number>();
   barEntryEver = false;
-  /** The ghost BAR cycle after a BAR SL, if any. */
-  ghost: Ghost | null = null;
   /** Live BAR SL levels (BAR SL 2 / BAR SL 3 / INVALID BAR SL). */
   barSlLevels: BarSlLevel[] = [];
   /** A RED2 has completed since the last BAR ENTRY: the next BAR -> BAR
@@ -249,7 +222,6 @@ export class TzLevel {
     this.barPending = false;
     this.barLineages = [];
     this.barEntryEver = false;
-    this.ghost = null;
     this.barSlLevels = [];
     this.red2SinceEntry = false;
   }
@@ -259,7 +231,6 @@ export class TzLevel {
     this.barLineages = [];
     this.barPending = false;
     this.barEntryEver = false;
-    this.ghost = null;
     this.barSlLevels = [];
     this.red2SinceEntry = false;
   }
@@ -301,7 +272,7 @@ export class DtfBarTheoryEngine {
   cycles: Cycle[] = [];
   /** Defaults the day's events relied on (keyed by house seq). */
   dayDoubts: { seq: number; doubt: string }[] = [];
-  /** The day's hidden (back-end) events, e.g. the ghost BAR cycle. */
+  /** The day's hidden (back-end) events (INVALID BAR SL). */
   dayHidden: TaggedEvent[] = [];
   private seq = 0;
   private cur: Cycle | null = null;
@@ -468,14 +439,9 @@ export class DtfBarTheoryEngine {
     }
     const r = this.evalRed(tz.red, prev, cur);
     if (r.includes("RED2")) {
-      // RED2 arms BAR1 only while TZ BUY ENTRY is active (user-confirmed). In
-      // the ghost cycle, a RED2 after the ghost BAR ENTRY (ghost BAR alive)
-      // makes the next green candle a shown BAR.
+      // RED2 arms BAR1 only while TZ BUY ENTRY is active (user-confirmed).
       tz.red2SinceEntry = true;
-      const g = tz.ghost;
-      if (g !== null) {
-        if (g.entryEver && g.bar !== null && !g.bar.sl) g.red2 = true;
-      } else if (tz.entry !== null && !tz.entry.sl) tz.barPending = true;
+      if (tz.entry !== null && !tz.entry.sl) tz.barPending = true;
       tz.redSeek = false;
       tz.red = null;
     } else if (r.includes("INVALID RED1")) {
@@ -695,10 +661,10 @@ export class DtfBarTheoryEngine {
   private evalBarLineages(cyc: Cycle, tz: TzLevel, prev: Day, cur: Day): string[] {
     const ev: string[] = [];
     if (this.evalBarSlLevels(cyc, tz, cur, ev)) return ev;
-    // RED2 arms BAR1 (outside the ghost cycle). After BAR SL 2 the house only
+    // RED2 arms BAR1. After BAR SL 2 the house only
     // moves via REAR -> BAR ENTRY: no new BAR1.
     const inSl2 = tz.barLineages.some((l) => l.sl2 || l.barSlLive);
-    if (tz.ghost === null && tz.barPending && !inSl2 && green(prev, cur)) {
+    if (tz.barPending && !inSl2 && green(prev, cur)) {
       const label = this.nextBarLabel(tz);
       tz.barLineages = tz.barLineages.filter((l) => l.bar2 !== null);
       for (const l of tz.barLineages) if (l.bar2!.sl) l.noReentry = true;
@@ -719,11 +685,10 @@ export class DtfBarTheoryEngine {
       if (tz.red2SinceEntry) tz.barSlLevels = tz.barSlLevels.filter((lv) => lv.sl2 === null);
       tz.red2SinceEntry = false;
     }
-    if (tz.ghost !== null && !ev.some((e) => /^BAR SL\(/.test(e))) ev.push(...this.evalGhost(tz, prev, cur));
     return ev;
   }
 
-  /** A newer BAR -> BAR ENTRY (normal or ghost) confirmed: a level that also
+  /** A newer BAR -> BAR ENTRY confirmed: a level that also
    * has INVALID BAR SL is dead (user-confirmed). */
   private markBarEntry(tz: TzLevel): void {
     for (const lv of tz.barSlLevels) lv.newerEntry = true;
@@ -748,7 +713,6 @@ export class DtfBarTheoryEngine {
       lin.sl2 = true;
       tz.barLineages = [lin];
       tz.barSlLevels = [];
-      tz.ghost = null;
       tz.barPending = false;
       tz.redSeek = false;
       tz.red = null;
@@ -765,23 +729,22 @@ export class DtfBarTheoryEngine {
     if (s2 !== undefined) {
       s2.sl2 = new Tier(cur.h, cur.l);
       sl2Today = s2;
-      tz.ghost = null;
       tz.barLineages = [];
       tz.barPending = true;
       ev.push(`BAR SL2(${s2.label})`);
     }
     // After INVALID BAR SL (once per BAR SL), the BAR SL reactivates: an SL
     // below the earlier BAR SL low is BAR SL again (a new BAR SL candle,
-    // INVALID BAR SL / BAR SL 2 measured from it, and a new ghost cycle).
+    // INVALID BAR SL / BAR SL 2 measured from it); BAR on the next green candle.
     const re = sl2Today === null ? tz.barSlLevels.find((lv) => lv.sl2 === null && lv.invalid && isSl(cur, lv.refLow)) : undefined;
     let fresh: BarSlLevel | null = null;
     if (re !== undefined) {
-      fresh = new BarSlLevel(re.label, cur.h, cur.l, Math.max(re.barTop, cur.h), re.ghostBorn);
+      fresh = new BarSlLevel(re.label, cur.h, cur.l, Math.max(re.barTop, cur.h));
       const f = fresh;
       tz.barSlLevels = tz.barSlLevels.map((lv) => (lv === re ? f : lv));
-      tz.ghost = new Ghost(re.label);
-      if (re.ghostBorn) this.hidden(`BAR SL(${re.label})`);
-      else ev.push(`BAR SL(${re.label})`);
+      tz.barLineages = [];
+      tz.barPending = true; // BAR again on the next green candle
+      ev.push(`BAR SL(${re.label})`);
     }
     for (const lv of tz.barSlLevels) {
       if (cur.h > lv.barTop) lv.barTop = cur.h;
@@ -797,7 +760,7 @@ export class DtfBarTheoryEngine {
       const l = quietLl(cur, lv.refLow);
       if (l !== null) {
         lv.refLow = l;
-        if (lv.ghostBorn || lv.invalid) this.hidden(`BAR SL LL(${lv.label})`);
+        if (lv.invalid) this.hidden(`BAR SL LL(${lv.label})`);
         else ev.push(`BAR SL LL(${lv.label})`);
       }
       if (lv.invalid) continue;
@@ -809,84 +772,6 @@ export class DtfBarTheoryEngine {
     }
     tz.barSlLevels = tz.barSlLevels.filter((lv) => !(lv.invalid && lv.newerEntry));
     return false;
-  }
-
-  /** The ghost BAR cycle after a BAR SL (user-confirmed): the same BAR theory,
-   * kept in the back end. Only the shown BAR that ends it is returned. */
-  private evalGhost(tz: TzLevel, prev: Day, cur: Day): string[] {
-    const g = tz.ghost!;
-
-    // No live ghost BAR: the next green candle forms one.
-    if (g.bar === null || g.bar.sl) {
-      if (green(prev, cur)) {
-        g.bar = new Tier(cur.h, cur.l);
-        g.entry = null;
-        g.entryEver = false;
-        g.red2 = false;
-        this.hidden("GHOST BAR");
-      }
-      return [];
-    }
-
-    // Ghost BAR ENTRY -> RED1 -> RED2, ghost BAR alive: the next green candle
-    // is a shown BAR, and the normal BAR loop resumes.
-    if (g.red2 && green(prev, cur)) {
-      const label = this.nextBarLabel(tz);
-      tz.barLineages = [new BarLineage(label, cur.h, cur.l)];
-      tz.barPending = false;
-      tz.ghost = null;
-      return [`BAR1(${label})`];
-    }
-
-    const bar = g.bar;
-    if (isSl(cur, bar.refLow)) {
-      bar.sl = true;
-      if (g.entryEver) {
-        // A BAR SL (the ghost BAR had reached ghost BAR ENTRY): a new BAR SL
-        // level and a new ghost cycle.
-        if (g.entry !== null) g.entry.sl = true;
-        tz.barSlLevels.push(new BarSlLevel(g.label, cur.h, cur.l, Math.max(g.top, cur.h), true));
-        tz.ghost = new Ghost(g.label);
-        this.hidden("GHOST BAR SL");
-      } else {
-        this.hidden("GHOST BAR SL (bare)");
-      }
-      return [];
-    }
-    const bl = quietLl(cur, bar.refLow);
-    if (bl !== null) bar.refLow = bl;
-
-    if (!g.entryEver) {
-      if (breaksRef(prev, cur, bar.refHigh)) {
-        g.entry = new Tier(cur.h, cur.l);
-        g.entryEver = true;
-        g.top = cur.h;
-        // RED1 -> RED2 is sought after the ghost BAR ENTRY.
-        tz.red = null;
-        tz.redSeek = true;
-        tz.red2SinceEntry = false;
-        this.markBarEntry(tz);
-        this.hidden("GHOST BAR ENTRY");
-      } else if (cur.h > bar.refHigh) bar.refHigh = cur.h;
-      return [];
-    }
-    if (cur.h > g.top) g.top = cur.h;
-    const e = g.entry!;
-    if (!e.sl) {
-      if (cur.h > e.refHigh) e.refHigh = cur.h;
-      const el = quietLl(cur, e.refLow);
-      if (el !== null) e.refLow = el;
-      if (isSl(cur, e.refLow)) {
-        e.sl = true;
-        this.hidden("GHOST BAR ENTRY SL");
-      }
-    } else if (green(prev, cur)) {
-      // No RED2 yet: ghost BAR ENTRY again on the next green candle.
-      g.entry = new Tier(cur.h, cur.l);
-      this.markBarEntry(tz);
-      this.hidden("GHOST BAR ENTRY");
-    }
-    return [];
   }
 
   /** Returns true when the lineage set was replaced (stop iterating). */
@@ -938,7 +823,7 @@ export class DtfBarTheoryEngine {
       if (isSl(cur, lin.refLow)) {
         // REAR B SL (after its BAR ENTRY): REAR B reactivates above BAR
         // ENTRY's reference high; the lineage is back in the race (user-
-        // confirmed). No REAR SL 2, no BAR SL, no ghost.
+        // confirmed). No REAR SL 2, no BAR SL.
         if (!b2.sl) {
           b2.sl = true;
           ev.push(`REAR ENTRY SL(${L})`);
@@ -953,7 +838,6 @@ export class DtfBarTheoryEngine {
         lin.rearHigh = null;
         tz.barLineages = [lin];
         tz.barSlLevels = [];
-        tz.ghost = null;
         tz.barPending = false;
         tz.redSeek = false;
         tz.red = null;
@@ -973,13 +857,11 @@ export class DtfBarTheoryEngine {
           ev.push(`BAR ENTRY SL(${L})`);
         }
         ev.push(`BAR SL(${L})`);
-        // No REAR: a BAR SL level, and the ghost BAR cycle from the next green
-        // candle. A newer BAR1 in progress is dropped (a new BAR needs the BAR
-        // SL not to have triggered).
-        tz.barSlLevels.push(new BarSlLevel(L, cur.h, cur.l, Math.max(lin.barTop, cur.h), false));
+        // No REAR: a BAR SL level, and BAR again on the next green candle. A
+        // newer BAR1 in progress is dropped.
+        tz.barSlLevels.push(new BarSlLevel(L, cur.h, cur.l, Math.max(lin.barTop, cur.h)));
         tz.barLineages = [];
-        tz.barPending = false;
-        tz.ghost = new Ghost(L);
+        tz.barPending = true;
         return true;
       }
       if (lin.barSl === null && cur.h > lin.refHigh) lin.refHigh = cur.h;
