@@ -284,6 +284,10 @@ const MILESTONE_KEYS = ["TZ BUY(", "TZ BUY 2(", "BAR(", "REAR(", "REAR RE-ENTER(
 const SL_LL_KEYS = [
   "TZ GREEN SL(", "TZ GREEN LL(",
   "TZ BUY SL(", "TZ BUY LL(",
+  // A dormant cycle's own TZ BUY 2 SL is a real base-tier SL, visible like
+  // TZ BUY SL (INDIGO, letter B: TZ BUY 2 SL(B) 30/07/2018 went missing
+  // once B was dormant behind junior C).
+  "TZ BUY 2 SL(",
   "BAR LL(", "BAR SL(", "BAR SL LL(", "BAR SL2(",
   "REAR LL(", "REAR SL(",
   "REAR RE-ENTER LL(", "REAR RE-ENTER SL(",
@@ -1808,6 +1812,17 @@ export class TZEngine {
    * reactivated as of 16/06/14) must not attach at all; BAR(D.1)
    * 2011-02-14 (PRIME TREND died 2011-01-10, not yet reactivated) must
    * not form at all either. */
+  // Per the user's own rule (2026-12-12): "Since BAR THEORY cannot occur
+  // unless PRIME TREND IS active, RED 1 - RED 2 - BAR - BAR 2 - BAR SL -
+  // BAR SL 2 is not needed ... better to not record [them] to avoid the
+  // confusion." RED1 and a fresh BAR (and a BAR re-form) are recorded only
+  // while this cycle's own PRIME TREND (DTF BAR ENTRY) is active -- not
+  // even backend-only before PRIME TREND has ever activated, which is what
+  // barTheoryAllowed below still permits for its other callers.
+  private barFamilyAllowed(letter: string, date: string, bornDate: string): boolean {
+    return this.barEntryActiveAt !== undefined && this.barEntryActiveAt(letter, date, bornDate);
+  }
+
   private barTheoryAllowed(letter: string, date: string, bornDate: string): boolean {
     const everActivated = this.barEntryEverActiveBefore !== undefined && this.barEntryEverActiveBefore(letter, date, bornDate);
     const currentlyActive = this.barEntryActiveAt !== undefined && this.barEntryActiveAt(letter, date, bornDate);
@@ -1829,7 +1844,7 @@ export class TZEngine {
       const ev: string[] = [];
       // See barTheoryAllowed's own doc comment for the rule this gate
       // enforces.
-      const red1Eligible = this.barTheoryAllowed(branchLbl, cur.date, pc.bornDate);
+      const red1Eligible = this.barFamilyAllowed(branchLbl, cur.date, pc.bornDate);
       // Needed separately below (not just the combined gate) to scope
       // everHadRed1ThisLife to the "before PRIME TREND ever activated"
       // exception case specifically.
@@ -1926,7 +1941,7 @@ export class TZEngine {
     // this exact path (buy.red1 already inactive from RED2 2010-11-22,
     // D.1 past BAR 2 since 2011-03-28) while PRIME TREND had died
     // 2011-01-10 and not yet reactivated.
-    if (!this.barTheoryAllowed(branchLabel(pc.id), cur.date, pc.bornDate)) return ev;
+    if (!this.barFamilyAllowed(branchLabel(pc.id), cur.date, pc.bornDate)) return ev;
     if (cur.h <= prev.h && cur.l < prev.l && prev.l - cur.l >= THRESH - EPS && cur.c <= prev.l) {
       if (!stageObj.red1Since) stageObj.refHighAtRed1 = stageObj.refHigh;
       stageObj.red1Since = true;
@@ -2019,7 +2034,7 @@ export class TZEngine {
     // real-data (ICICIBANK.NS, letter D): BAR(D.1) wrongly reforming
     // 2011-02-14 (PRIME TREND died 2011-01-10, not yet reactivated)
     // collaterally destroyed TZ GREEN(E)'s own same-day spawn attempt.
-    if (!this.barTheoryAllowed(branchLabel(pc.id), cur.date, pc.bornDate)) return [];
+    if (!this.barFamilyAllowed(branchLabel(pc.id), cur.date, pc.bornDate)) return [];
     if (cur.l >= prev.l && cur.h > prev.h && cur.h - prev.h >= THRESH - EPS && cur.c >= prev.h) {
       const subLabel = this.nextBarLabel(buy, branchLabel(pc.id));
       const newLin = new BarLineage(subLabel, cur.h, cur.l);
@@ -2481,7 +2496,7 @@ export class TZEngine {
             // occurring just as much as a brand-new lineage is -- not
             // applicable at all while PRIME TREND is not currently
             // active (see barTheoryAllowed's own doc comment).
-            const primeTrendGateOpen = this.barTheoryAllowed(branchLabel(pc.id), cur.date, pc.bornDate);
+            const primeTrendGateOpen = this.barFamilyAllowed(branchLabel(pc.id), cur.date, pc.bornDate);
             if (isNewest && this.barEntryShape(prev, cur) && buy.barPending && primeTrendGateOpen) {
               lin.sl = null;
               lin.refHigh = cur.h;
@@ -2702,7 +2717,7 @@ export class TZEngine {
     // Per the user's own rule: this fresh BAR lineage formation is not
     // applicable at all while PRIME TREND is not currently active --
     // see barTheoryAllowed's own doc comment.
-    const primeTrendGateOpenForFreshBar = this.barTheoryAllowed(labelId, cur.date, pc.bornDate);
+    const primeTrendGateOpenForFreshBar = this.barFamilyAllowed(labelId, cur.date, pc.bornDate);
     if (!reactivatedThisCandle && buy.active && freshBarReady && this.barEntryShape(prev, cur) && primeTrendGateOpenForFreshBar) {
       const surviving: BarLineage[] = [];
       const dropped: BarLineage[] = [];
