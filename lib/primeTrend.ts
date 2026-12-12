@@ -898,6 +898,12 @@ export class InvalidSarState {
   // when a genuinely fresh SAR cycle begins (freshSarNow, or escalating
   // into INVALID_SAR_ACTIVE), never by SAR 2 itself recurring.
   sar2Confirmed = false;
+  // This SAR life is a reactivated SAR (a fresh re-arm after the ladder's
+  // INVALID SAR SL or SAR SL), and the ratchet high it re-armed under: the
+  // last INVALID SAR / INVALID SAR ENTRY ratchet high, still climbing on
+  // every new high while waiting.
+  reactivatedSar = false;
+  preReactivationRatchet = 0;
   // Seeded at the bare "INVALID SAR SL" day's own Low when entering
   // SEEK_REFORM -- see that case's own comment for why.
   reformFloor = 0;
@@ -1041,8 +1047,32 @@ function stepInvalidSarRaw(
       // own Low (1450) -- failing cur.l >= prev.l -- so it must NOT
       // count. The real first invalidation is 2024-12-30 (Low 1473.50 >=
       // 2024-12-27's Low 1445).
+      // Per the user's own rule (2026-12-12): a reactivated SAR whose SAR 2
+      // confirmed before any INVALID SAR reactivates INVALID SAR only above
+      // the earlier INVALID SAR / INVALID SAR ENTRY ratchet high (whichever
+      // occurred last) -- the same as if the SAR had never reactivated.
+      const reactivatedAfterSar2 = s.reactivatedSar && s.sar2Confirmed;
+      if (reactivatedAfterSar2) {
+        if (breakoutShape(prev, cur, s.preReactivationRatchet)) {
+          invalidSarNow = true;
+          s.refHigh = cur.h;
+          s.refLow = cur.l;
+          s.mode = "INVALID_SAR_ACTIVE";
+          s.sar2RefHigh = null;
+          s.sar2RefLow = null;
+          s.sar2Confirmed = false;
+          s.reactivatedSar = false;
+          break;
+        }
+        if (cur.h > s.preReactivationRatchet) s.preReactivationRatchet = cur.h;
+        if (cur.h > s.refHigh) s.refHigh = cur.h;
+        if (cur.l < s.refLow) s.refLow = cur.l;
+        break;
+      }
+      if (cur.h > s.preReactivationRatchet) s.preReactivationRatchet = cur.h;
       if (breakoutShape(prev, cur, s.refHigh)) {
         invalidSarNow = true;
+        s.reactivatedSar = false;
         s.refHigh = cur.h;
         s.refLow = cur.l;
         s.mode = "INVALID_SAR_ACTIVE";
@@ -1111,6 +1141,8 @@ function stepInvalidSarRaw(
         // refLow (14127, via 2025-06-16's ordinary "SAR LL").
         if (s.sarSlSinceLastSar) {
           freshSarNow = true;
+          s.reactivatedSar = true;
+          s.preReactivationRatchet = s.refHigh;
           sarLevel = s.refLow;
           s.refHigh = cur.h;
           s.refLow = cur.l;
@@ -1260,6 +1292,8 @@ function stepInvalidSarRaw(
       if (slShape(cur, s.reformFloor)) {
         if (cur.l <= s.historicalFloor && cur.c <= s.historicalFloor + EPS) {
           freshSarNow = true;
+          s.reactivatedSar = true;
+          s.preReactivationRatchet = s.refHigh;
           sarLevel = Math.min(s.reformFloor, s.historicalFloor);
           s.refHigh = cur.h;
           // The re-formed SAR's own reference low is THIS day's own Low,

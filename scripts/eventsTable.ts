@@ -573,11 +573,20 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
   }
 
   // The INVALID SAR side goes to the backend while a TAR ENTRY that came
-  // first is still open (see tarFirstIntervals above).
+  // first is still open (see tarFirstIntervals above) -- and, per the
+  // user's own rule (2026-12-12): "BAR ENTRY is superior to INVALID SAR",
+  // while a PRIME TREND BAR ENTRY of the same letter is open, from its own
+  // entry day. Confirmed real-data (ICICIBANK.NS, letter D): BAR ENTRY(D)
+  // 02/01/2013 - 06/02/2013 keeps the old RED2(D) ladder's INVALID SAR
+  // 02/01 and its INVALID SAR ENTRY / SL rows of January 2013 at the backend.
+  const ptEntryIntervals = ptResults
+    .filter((r) => r.side === "BAR ENTRY")
+    .map((r) => ({ letter: r.letter, entry: r.entryDate, exit: r.exitType === "still open" ? null : r.exitDate }));
   for (const [date, evs] of Array.from(dtfEvents.entries())) {
     const kept = evs.filter((ev) => {
       if (!ev.startsWith("INVALID SAR")) return true;
       const letter = ladderLetterOf(ev);
+      if (ptEntryIntervals.some((i) => i.letter === letter && i.entry <= date && (i.exit === null || date <= i.exit))) return false;
       return !tarFirstIntervals.some((i) => i.letter === letter && i.entry <= date && (i.exit === null || date <= i.exit));
     });
     if (kept.length === 0) dtfEvents.delete(date);
