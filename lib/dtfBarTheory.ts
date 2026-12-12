@@ -72,8 +72,7 @@
 //     SL as well: the TZ BUY SL race (REAR A).
 // Race (after TZ BUY SL 2 or BAR SL 3). This house wins at its 1st BAR ENTRY
 //   after REAR ENTRY (REAR -> REAR ENTRY -> RED1 -> RED2 -> BAR -> BAR
-//   ENTRY). The new house wins at its TZ BUY ENTRY after a BAR SL 3, or at
-//   BAR ENTRY after its TZ BUY ENTRY after a TZ BUY SL 2. The new house is
+//   ENTRY). The new house wins at its BAR ENTRY after its TZ BUY ENTRY. The new house is
 //   shown while the race is open. This house first (or the same day): the
 //   new house terminates. The new house first: this house goes dormant (keeps
 //   running in the background, nothing shown; its REAR level only ratchets
@@ -270,8 +269,8 @@ export class TzLevel {
  * BAR ENTRY after a BAR wins. */
 export class Race {
   open = true;
-  /** "TZ": after TZ BUY SL 2 (the new house wins at BAR ENTRY after its TZ
-   * BUY ENTRY). "BAR": after BAR SL 3 (the new house wins at TZ BUY ENTRY). */
+  /** "TZ": started by TZ BUY SL 2 (or REAR A SL); "BAR": by BAR SL 3 (or
+   * REAR B SL). Both are decided at BAR ENTRY (user-confirmed). */
   constructor(public kind: "TZ" | "BAR") {}
 }
 
@@ -338,7 +337,6 @@ export class DtfBarTheoryEngine {
     // same day: the new house terminates. The new house first: this house
     // goes dormant (keeps running in the background, nothing shown).
     const barEntryToday = (c: Cycle) => (byCycle.get(c) ?? []).some(isBarEntryEvent);
-    const tzBuyEntryToday = (c: Cycle) => (byCycle.get(c) ?? []).includes("TZ BUY ENTRY");
     for (const old of this.cycles) {
       if (!old.active || old.dormant || !old.race?.open) continue;
       const younger = this.cycles.filter((c) => c.seq > old.seq && c.active && !c.dormant);
@@ -348,7 +346,7 @@ export class DtfBarTheoryEngine {
           c.active = false;
           byCycle.delete(c);
         }
-      } else if (younger.some(old.race.kind === "BAR" ? tzBuyEntryToday : barEntryToday)) {
+      } else if (younger.some(barEntryToday)) {
         old.race.open = false;
         old.dormant = true;
       }
