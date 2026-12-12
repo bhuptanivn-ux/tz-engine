@@ -51,8 +51,9 @@
 //     BAR (shown).
 //   BAR SL 2: the next green candle is BAR. No
 //     INVALID on BAR SL 2. BAR SL 3 (a decisive close below the BAR SL 2
-//     candle's low, BAR SL2 LL lowers it) stays possible until a new BAR ->
-//     BAR ENTRY confirms with RED1 -> RED2 since the previous BAR ENTRY.
+//     candle's low, BAR SL2 LL lowers it) stays possible while the BAR after
+//     it is bare. If BAR -> BAR ENTRY confirms first, it is a new BAR cycle:
+//     BAR SL -> BAR SL 2 must form again below the new BAR.
 //   BAR SL 3: the race -- REAR B above BAR ENTRY's running high, then REAR
 //     ENTRY above that REAR. Until then no new BAR1 and the RED gate pauses.
 //   REAR (A or B) is the lineage's reactivation stage 1; there is no REAR SL
@@ -209,9 +210,6 @@ export class TzLevel {
   barEntryEver = false;
   /** Live BAR SL levels (BAR SL 2 / BAR SL 3 / INVALID BAR SL). */
   barSlLevels: BarSlLevel[] = [];
-  /** A RED2 has completed since the last BAR ENTRY: the next BAR -> BAR
-   * ENTRY closes the door on BAR SL 3 below an earlier BAR SL 2. */
-  red2SinceEntry = false;
   constructor(refHigh: number, refLow: number) {
     this.s1 = new Stage1("TZ BUY", refHigh, refLow);
   }
@@ -223,7 +221,6 @@ export class TzLevel {
     this.barLineages = [];
     this.barEntryEver = false;
     this.barSlLevels = [];
-    this.red2SinceEntry = false;
   }
 
   /** BAR is not considered while TZ BUY ENTRY is not active. */
@@ -232,7 +229,6 @@ export class TzLevel {
     this.barPending = false;
     this.barEntryEver = false;
     this.barSlLevels = [];
-    this.red2SinceEntry = false;
   }
 }
 
@@ -440,7 +436,6 @@ export class DtfBarTheoryEngine {
     const r = this.evalRed(tz.red, prev, cur);
     if (r.includes("RED2")) {
       // RED2 arms BAR1 only while TZ BUY ENTRY is active (user-confirmed).
-      tz.red2SinceEntry = true;
       if (tz.entry !== null && !tz.entry.sl) tz.barPending = true;
       tz.redSeek = false;
       tz.red = null;
@@ -682,8 +677,10 @@ export class DtfBarTheoryEngine {
     }
     if (ev.slice(start).some(isBarEntryEvent)) {
       this.markBarEntry(tz);
-      if (tz.red2SinceEntry) tz.barSlLevels = tz.barSlLevels.filter((lv) => lv.sl2 === null);
-      tz.red2SinceEntry = false;
+      // BAR -> BAR ENTRY after BAR SL 2 without BAR SL 3: a new BAR cycle; the
+      // earlier BAR SL 2 is closed, and BAR SL -> BAR SL 2 must form again
+      // below the new BAR (user-confirmed).
+      tz.barSlLevels = tz.barSlLevels.filter((lv) => lv.sl2 === null);
     }
     return ev;
   }
