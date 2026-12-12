@@ -1583,6 +1583,10 @@ export interface WtfTraceEntry {
   preBarSlRefLow: Map<string, number>;
   aliveAfter: Map<number, string>;
   hasTierAfter: Record<PrimeTrendFamily, Set<number>>;
+  // Letters whose RED2 confirmed on this candle in the engine's own
+  // backend log -- including a RED2 withheld from `events` (e.g. while its
+  // branch is dormant). PRIME TREND's own SAR watch arms on these too.
+  red2Letters?: string[];
 }
 
 /** Per the user's own rule: "ALL the junior cycle has to follow the same
@@ -1994,7 +1998,12 @@ function runWtfTraceCore(
         if (tier !== null) preRefLow[family].set(pid, tier.refLow);
       }
     }
+    const hiddenBefore = engine.hiddenEventLog.length;
     const events = engine.process(prev, cur);
+    const red2Letters = engine.hiddenEventLog
+      .slice(hiddenBefore)
+      .filter((h) => h.event === "RED2" && h.date === cur.date)
+      .map((h) => h.letter);
     const aliveAfter = new Map<number, string>();
     const hasTierAfter: Record<PrimeTrendFamily, Set<number>> = {
       "TZ BUY 2": new Set(),
@@ -2007,7 +2016,7 @@ function runWtfTraceCore(
         if (tierObject(pc, family) !== null) hasTierAfter[family].add(pid);
       }
     }
-    trace.push({ day: cur, events, preRefLow, preBarSlRefLow, aliveAfter, hasTierAfter });
+    trace.push({ day: cur, events, preRefLow, preBarSlRefLow, aliveAfter, hasTierAfter, red2Letters });
   }
   if (barSl2LogOut) barSl2LogOut.push(...engine.barSl2Log);
   if (hiddenEventLogOut) hiddenEventLogOut.push(...engine.hiddenEventLog);
@@ -2281,9 +2290,14 @@ interface Red2Event {
 function red2EventsForLetter(wtfTrace: WtfTraceEntry[], letter: string, formationDate: string, endDate: string): Red2Event[] {
   const label = `RED2(${letter})`;
   const events: Red2Event[] = [];
-  for (const { day, events: evs } of wtfTrace) {
+  for (const { day, events: evs, red2Letters } of wtfTrace) {
     if (day.date <= formationDate || day.date > endDate) continue;
-    if (evs.includes(label)) events.push({ date: day.date, refLow: day.l });
+    // Per the user's own rule (2026-12-12): a PRIME TREND BAR ENTRY exits
+    // at RED 2 -> SAR even when that RED2 is backend-only (withheld from
+    // the visible trace). Confirmed real-data (NAUKRI, letter B): RED2(B)
+    // 03/03/2025 is hidden (B dormant) but its SAR 10/03/2025 must exit
+    // BAR ENTRY(B) of 01/04/2024.
+    if (evs.includes(label) || (red2Letters ?? []).includes(letter)) events.push({ date: day.date, refLow: day.l });
   }
   return events;
 }
