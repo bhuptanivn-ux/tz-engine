@@ -34,7 +34,7 @@ import fs from "fs";
 import path from "path";
 import { buildEventsTable } from "./eventsTable";
 
-const STOCKS = ["ICICIBANK", "WOCKPHARMA", "INDIGO"];
+const STOCKS = ["ICICIBANK", "WOCKPHARMA", "INDIGO", "NAUKRI"];
 
 function checkStock(stock: string): boolean {
   const dataDir = path.join(__dirname, "..", "data");
