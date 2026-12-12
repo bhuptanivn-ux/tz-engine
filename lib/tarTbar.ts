@@ -456,14 +456,14 @@ function stepLevelRaw(
     // Exit at the higher of the SAR level and the entry's own SL level
     // (user's rule, 2026-12-11) -- price falls through the higher one first.
     if (s.mode === "TAR_ENTRY_ACTIVE") {
-      closed = { exitType: "TAR EXIT", exitPrice: Math.max(sarExitPrice, s.tbarRefLow) };
+      closed = { exitType: "TAR EXIT", exitPrice: Math.max(sarExitPrice, s.tbarRefLow - THRESH) };
     }
     if (s.nestedMode === "BAR2_ACTIVE") {
       nestedClosed = {
         exitType: "BAR EXIT",
         entryDate: s.nestedEntryDate as string,
         entryPrice: s.nestedEntryPrice as number,
-        exitPrice: Math.max(sarExitPrice, s.nestedBar2RefLow),
+        exitPrice: Math.max(sarExitPrice, s.nestedBar2RefLow - THRESH),
         hh: s.nestedHH,
         hhDate: s.nestedHHDate as string,
       };
@@ -628,7 +628,7 @@ function stepLevelRaw(
     // same candle as BAR2's SL or not, is what makes this a COMBINED
     // (permanently terminal) failure instead of a clean one.
     const bar1SlNow = isSl(cur, s.nestedBar1RefLow);
-    const bar2PlainSlNow = isSl(cur, s.nestedBar2RefLow) && !gapHeld(cur, s.nestedBar2RefLow);
+    const bar2PlainSlNow = isSl(cur, s.nestedBar2RefLow) && !gapHeld(cur, s.nestedBar2RefLow - THRESH);
     const bar2DeepSlNow = !bar2PlainSlNow && s.nestedGate.deepSl(cur);
     const bar2SlNow = bar2PlainSlNow || bar2DeepSlNow;
     if (!bar1SlNow && cur.h > s.nestedBar1RefHigh) s.nestedBar1RefHigh = cur.h;
@@ -644,7 +644,7 @@ function stepLevelRaw(
         exitType: "BAR ENTRY SL + BAR SL",
         entryDate: s.nestedEntryDate as string,
         entryPrice: s.nestedEntryPrice as number,
-        exitPrice: s.nestedBar2RefLow,
+        exitPrice: s.nestedBar2RefLow - THRESH,
         hh: s.nestedHH,
         hhDate: s.nestedHHDate as string,
       };
@@ -658,7 +658,7 @@ function stepLevelRaw(
         exitType: "BAR ENTRY SL",
         entryDate: s.nestedEntryDate as string,
         entryPrice: s.nestedEntryPrice as number,
-        exitPrice: bar2DeepSlNow ? s.nestedGate.origSl : s.nestedBar2RefLow,
+        exitPrice: (bar2DeepSlNow ? s.nestedGate.origSl : s.nestedBar2RefLow) - THRESH,
         hh: s.nestedHH,
         hhDate: s.nestedHHDate as string,
       };
@@ -709,7 +709,12 @@ function stepLevelRaw(
   if (realTarSlNow) {
     if (s.mode === "TAR_ENTRY_ACTIVE") {
       s.topRef = Math.max(s.topRef, s.tarRefHigh, s.tbarRefHigh);
-      closed = { exitType: "TAR ENTRY SL + TAR SL", exitPrice: s.tarRefLow };
+      // Per the user's own rule (2026-12-12): the trade's exit is TAR
+      // ENTRY's own (tighter) SL, which price falls through first -- not
+      // TAR's wider reference. Confirmed real-data (MAZDOCK, window A.3):
+      // TAR ENTRY ref low 2470.60 -> exit 2470.40 on 20/12/2024, not
+      // TAR's 2370.65.
+      closed = { exitType: "TAR ENTRY SL + TAR SL", exitPrice: Math.max(s.tbarRefLow, s.tarRefLow) - THRESH };
     } else {
       s.topRef = Math.max(s.topRef, s.tarRefHigh);
       // Bare TAR SL (TAR ENTRY never reached this life) produces no row
@@ -832,7 +837,7 @@ function stepLevelRaw(
       // alone (TAR surviving while TAR ENTRY alone fails -- TAR SL +
       // TBAR SL combined is handled by the unconditional block instead).
       trackHH(s, cur);
-      const tbarPlainSlNow = isSl(cur, s.tbarRefLow) && !gapHeld(cur, s.tbarRefLow);
+      const tbarPlainSlNow = isSl(cur, s.tbarRefLow) && !gapHeld(cur, s.tbarRefLow - THRESH);
       const tbarDeepSlNow = !tbarPlainSlNow && s.tarGate.deepSl(cur);
       const tbarSlNow = tbarPlainSlNow || tbarDeepSlNow;
       if (!tbarSlNow && cur.h > s.tbarRefHigh) s.tbarRefHigh = cur.h;
@@ -840,7 +845,10 @@ function stepLevelRaw(
       if (!tbarSlNow) s.tarGate.afterActiveDay(cur, s.tbarRefLow);
       if (tbarSlNow) {
         s.topRef = Math.max(s.topRef, s.tbarRefHigh);
-        closed = { exitType: "TAR ENTRY SL", exitPrice: tbarDeepSlNow ? s.tarGate.origSl : s.tbarRefLow };
+        // SL price = reference low - THRESH, the same convention PRIME TREND
+        // and INVALID SAR ENTRY use (user's rule, 2026-12-12: "LOW WAS
+        // 2505. Means SL is 2504.80").
+        closed = { exitType: "TAR ENTRY SL", exitPrice: (tbarDeepSlNow ? s.tarGate.origSl : s.tbarRefLow) - THRESH };
         s.tarGate.onPlainSl(cur);
         // Per the user's own rule: TAR ENTRY reactivates directly, one
         // step, next green, as long as TAR itself (not just TAR ENTRY)
