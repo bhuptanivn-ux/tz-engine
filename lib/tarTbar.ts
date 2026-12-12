@@ -3155,10 +3155,21 @@ export function computeTarTbar(
     // -- "BAR ENTRY SL" belongs on that exact date. A "new BAR"/null
     // ending keeps the old exclusive cut: that boundary date is the
     // NEXT window's own formation date and must not be double-processed.
+    // Per the user's own rule (2026-12-12): a window ending at a weekly BAR
+    // SL stays open until the END of that BAR SL's week (its last daily
+    // candle, normally Friday) -- the weekly BAR SL is only confirmed at
+    // the week's close. Confirmed real-data (NAUKRI, window A.6): BAR SL(A.6)
+    // week of 17/01/2022; TAR(A.6)'s own TAR SL comes 18/01/2022.
+    const barSlWeekEnd =
+      w.endReason === "BAR SL" && w.endDate !== null ? wtfDays.find((d) => d.date > (w.endDate as string))?.date ?? null : null;
     let endIdx =
       w.endDate === null
         ? dtfDays.length
-        : dtfDays.findIndex((d) => (w.endReason === "BAR SL" ? d.date > (w.endDate as string) : d.date >= (w.endDate as string)));
+        : dtfDays.findIndex((d) =>
+            w.endReason === "BAR SL"
+              ? barSlWeekEnd === null ? false : d.date >= barSlWeekEnd
+              : d.date >= (w.endDate as string)
+          );
     if (endIdx === -1) endIdx = dtfDays.length;
     if (endIdx <= startIdx) continue;
     const resultsBefore = results.length;
@@ -3182,6 +3193,31 @@ export function computeTarTbar(
       openNested,
       w.endReason === "new BAR" ? sarExitAtFor(w.wtfLabel, w.formationDate, null) : undefined
     );
+    // The extra days of the BAR SL week (after its Monday) only CLOSE what
+    // was already open at the end of that Monday -- per the user's own rule
+    // (2026-12-12): nothing new forms there (no RED1/RED2, BAR, TAR or
+    // entry); only the open TAR's TAR SL, the open nested BAR's BAR SL and
+    // the exits of entries already open are kept.
+    if (w.endReason === "BAR SL" && w.endDate !== null) {
+      const cut = w.endDate;
+      const winCps = barTheoryCheckpoints.slice(checkpointsBefore);
+      const lastOf = (labels: string[]) => winCps.filter((c) => c.date <= cut && labels.includes(c.label)).pop()?.label ?? null;
+      const tarOpen = lastOf(["TAR", "TAR SL"]) === "TAR";
+      const nestedBarOpen = lastOf(["BAR", "BAR SL"]) === "BAR";
+      let tarSlKept = false;
+      let barSlKept = false;
+      const keptCps = winCps.filter((c) => {
+        if (c.date <= cut) return true;
+        if (c.label === "TAR SL" && tarOpen && !tarSlKept) return (tarSlKept = true);
+        if (c.label === "BAR SL" && nestedBarOpen && !barSlKept) return (barSlKept = true);
+        return false;
+      });
+      barTheoryCheckpoints.splice(checkpointsBefore, winCps.length, ...keptCps);
+      const winRes = results.slice(resultsBefore);
+      const keptRes = winRes.filter((r) => r.entryDate <= cut);
+      results.splice(resultsBefore, winRes.length, ...keptRes);
+      for (let i = windowLive.length - 1; i >= 0; i--) if (windowLive[i].since > cut) windowLive.splice(i, 1);
+    }
     const activeIntervals = markBarTheoryDisplaySides(results.slice(resultsBefore), barTheoryCheckpoints.slice(checkpointsBefore), windowLive);
     for (const iv of activeIntervals) barTheoryActiveWindows.push({ wtfLabel: w.wtfLabel, ...iv });
     // A nested BAR ENTRY left open by a "new BAR" ending exits at the next
