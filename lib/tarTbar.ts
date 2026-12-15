@@ -2573,8 +2573,17 @@ function findReinterpretedWindows(
     // occur below the previous RED2"). Confirmed real-data (ICICIBANK.NS,
     // letter F): RED2 19/12/2022, SAR 2 27/01/2023, BAR 2(F.5) 27/03/2023
     // -- INVALID SAR 03/04/2023 and its ladder still show.
+    // Per the user's own rule (2026-12-05, reconfirmed 2026-12-15): "IF RED
+    // 1 - RED 2 - SAR - WTF BAR - WTF BAR 2 - RED 1 - RED 2 CONFIRMS THEN
+    // ONLY INVALID SAR cannot occur" -- once this RED2 has fired its SAR,
+    // a fresh WTF BAR 2 alone stops only a new SAR / SAR 2 below it; the
+    // INVALID SAR side keeps running (a newer RED2 ends it, above).
+    // Confirmed real-data (BHARTIARTL, letter B): RED2 14/07/2025, SAR
+    // 08/08/2025, BAR 2(B.6) 15/09/2025 -- INVALID SAR 19/09/2025.
     const sar2BeforeBar2Kill =
-      bar2KillDate !== null && !escapedBar2Kill && checkpoints.some((c) => c.label === "SAR 2" && c.date <= (bar2KillDate as string));
+      bar2KillDate !== null &&
+      !escapedBar2Kill &&
+      checkpoints.some((c) => (c.label === "SAR 2" || c.label === "SAR") && c.date <= (bar2KillDate as string));
     if (sar2BeforeBar2Kill) {
       checkpoints = checkpoints.filter((c) => c.date <= (bar2KillDate as string) || (c.label !== "SAR" && c.label !== "SAR 2"));
     } else if (bar2KillDate !== null && !escapedBar2Kill) {

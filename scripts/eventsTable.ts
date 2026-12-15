@@ -719,6 +719,42 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     else dtfEvents.set(date, kept);
   }
 
+  // Per the user's own rule (2026-12-15): a TAR that forms on the same day
+  // as a front INVALID SAR of its letter is at the backend, and so is the
+  // rest of that TAR's chain (its TAR SL, BAR THEORY's RED1 / INVALID
+  // RED1 / RED2). Confirmed real-data (BHARTIARTL, window B.6): TAR and
+  // INVALID SAR both 19/09/2025 -- TAR and its TAR SL 26/09/2025 backend.
+  {
+    const heldTarDates = new Set<string>();
+    for (const cp of ctt.barTheoryCheckpoints) {
+      if (cp.label !== "TAR") continue;
+      const letter = cp.wtfLabel.split(".")[0];
+      const evs = dtfEvents.get(cp.date) ?? [];
+      if (evs.some((ev) => ev.startsWith("INVALID SAR (") && ladderLetterOf(ev) === letter)) heldTarDates.add(`${cp.wtfLabel}|${cp.date}`);
+    }
+    if (heldTarDates.size > 0) {
+      const drop = new Set<string>();
+      for (const cp of ctt.barTheoryCheckpoints) {
+        let held = false;
+        if (cp.label === "TAR") held = heldTarDates.has(`${cp.wtfLabel}|${cp.date}`);
+        else if (cp.label === "TAR SL" || cp.label === "RED1" || cp.label === "RED2" || cp.label === "INVALID RED1") {
+          let owner: string | undefined;
+          for (const f of ctt.barTheoryCheckpoints) {
+            if (f.wtfLabel !== cp.wtfLabel || f.label !== "TAR" || f.date > cp.date) continue;
+            if (owner === undefined || f.date > owner) owner = f.date;
+          }
+          held = owner !== undefined && heldTarDates.has(`${cp.wtfLabel}|${owner}`);
+        }
+        if (held) drop.add(`${cp.date}|${cp.label} (BAR THEORY, ${cp.wtfLabel})`);
+      }
+      for (const [date, evs] of Array.from(dtfEvents.entries())) {
+        const kept = evs.filter((ev) => !drop.has(`${date}|${ev}`));
+        if (kept.length === 0) dtfEvents.delete(date);
+        else dtfEvents.set(date, kept);
+      }
+    }
+  }
+
   // --- merge + print ---
   const allDates = new Set<string>([...wtfEvents.keys(), ...dtfEvents.keys()]);
   const sortedDates = Array.from(allDates).sort();
