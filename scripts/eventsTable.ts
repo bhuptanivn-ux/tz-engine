@@ -650,6 +650,17 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     // route goes on to be the one with its own entry/exit row (e.g.
     // 2006-07-31 TAR -> 2006-08-08 TAR ENTRY, ICICIBANK letter C).
     if (barTheoryCpHeld(cp)) continue;
+    // Per the user's own rule ("first entry wins, for BAR ENTRY too"): an
+    // entry row shows only when its own trade is a front one -- a BAR ENTRY
+    // made while this window's earlier TAR ENTRY is still open is backend.
+    // Confirmed real-data (BHARTIARTL, window B.3): TAR ENTRY 18/08/2022
+    // open until 04/11/2024; BAR ENTRY 06/09/2022 and 03/03/2023 backend.
+    if (
+      (cp.label === "BAR ENTRY" || cp.label === "TAR ENTRY") &&
+      !ctt.results.some((r) => r.side === cp.label && r.wtfLabel === cp.wtfLabel && r.entryDate === cp.date && !r.displaySuppressed) &&
+      !ctt.live.some((l) => l.side === cp.label && l.wtfLabel === cp.wtfLabel && l.since === cp.date && !l.displaySuppressed)
+    )
+      continue;
     // Per the user's own rule (2026-12-05): a TAR that re-forms after a
     // bare TAR SL while this window's BAR ENTRY (the side holding front
     // status) is open is recorded at the backend, with its own TAR SL.
