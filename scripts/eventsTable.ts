@@ -506,6 +506,89 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     if (sl === null) return nextEntry !== undefined && nextEntry < (w.untilDate as string) ? nextEntry : w.untilDate;
     return nextEntry !== undefined && nextEntry < sl ? nextEntry : sl;
   }
+  // Per the user's own rule (2026-12-14): a NEW BAR THEORY entry or
+  // formation is in the backend only while an INVALID SAR ENTRY is
+  // actually open (its SL day included) -- an INVALID SAR still alive
+  // after its INVALID SAR ENTRY SL does not hold a fresh one back.
+  // Confirmed real-data (BHARTIARTL, window B.1): INVALID SAR ENTRY SL
+  // 20/05/2021, INVALID SAR alive; BAR 31/05, BAR ENTRY 08/06 (SL 17/06)
+  // and BAR ENTRY 07/07/2021 are in front, and the later INVALID SAR
+  // ENTRY 03/08/2021 is at the backend.
+  // Per the user's own rule (2026-12-05): "Once NEW RED 1 - RED 2 has
+  // confirmed without any SAR and earlier INVALID SAR has been deactivated
+  // and there is no active entry than TAR and BAR theory can occur after
+  // the new WTF BAR." A WTF BAR whose governing RED2 has no SAR yet at its
+  // formation, while an older ladder's INVALID SAR is still alive, gets
+  // its whole BAR THEORY at the backend. Confirmed real-data (BHARTIARTL,
+  // window A.4): RED2 14/01/2008 never fires a SAR; INVALID SAR 22/08/2007
+  // (RED2 06/08/2007) is alive until the SAR of 01/07/2008; BAR(A.4)
+  // 24/03/2008's TAR / TAR ENTRY / BAR ENTRY rows are backend.
+  function windowHeldByOlderInvalidSar(wtfLabel: string, date: string): boolean {
+    let win: { formationDate: string; red2Date: string | null } | undefined;
+    for (const w of ctt.windowGoverningRed2) {
+      if (w.wtfLabel !== wtfLabel || w.formationDate > date) continue;
+      if (win === undefined || w.formationDate >= win.formationDate) win = w;
+    }
+    if (win === undefined || win.red2Date === null) return false;
+    const letter = wtfLabel.split(".")[0];
+    const f = win.formationDate;
+    const g = win.red2Date;
+    const sarBefore = ctt.hiddenRed2SarCheckpoints.some((c) => c.letter === letter && c.red2Date === g && c.label === "SAR" && c.date <= f);
+    if (sarBefore) return false;
+    return allInvalidSarEntryWindows.some((w) => {
+      if (w.letter !== letter || w.red2Date >= g || w.sinceDate > f) return false;
+      const until = invalidSarSideUntil(w);
+      return until === null || f <= until;
+    });
+  }
+  // Per the user's own rule: a fresh WTF BAR gets BAR THEORY only while
+  // no PRIME TREND entry of its letter is open -- and Prime Trend's BAR
+  // ENTRY reactivated after its SAR (the post-SAR watch) counts, open
+  // until its own SL or the next SAR. Confirmed real-data (BHARTIARTL,
+  // letter B): BAR ENTRY reactivated 20/10/2020, open until SAR
+  // 25/03/2021 -- BAR(B.1) 09/11/2020's BAR THEORY is backend.
+  function watchEntryIntervals(): { letter: string; entry: string; exit: string | null }[] {
+    const out: { letter: string; entry: string; exit: string | null }[] = [];
+    const tzBuySl = new Map<string, string[]>();
+    for (const { letter, checkpoints } of stage1Checkpoints)
+      tzBuySl.set(letter, checkpoints.filter((c) => c.label === "TZ BUY SL").map((c) => c.date));
+    for (const { letter, checkpoints } of ptCheckpoints) {
+      for (const c of checkpoints) {
+        if (c.label !== "BAR ENTRY") continue;
+        let exit: string | null = null;
+        for (const e of checkpoints) {
+          if (e.date <= c.date || !(e.label === "BAR ENTRY SL" || e.label === "BAR SL" || e.label === "SAR")) continue;
+          if (exit === null || e.date < exit) exit = e.date;
+        }
+        for (const d of tzBuySl.get(letter) ?? []) if (d > c.date && (exit === null || d < exit)) exit = d;
+        out.push({ letter, entry: c.date, exit });
+      }
+    }
+    return out;
+  }
+  const watchIntervals = watchEntryIntervals();
+  function windowFormedInWatchEntry(wtfLabel: string, date: string): boolean {
+    let f: string | undefined;
+    for (const w of ctt.windowGoverningRed2) {
+      if (w.wtfLabel !== wtfLabel || w.formationDate > date) continue;
+      if (f === undefined || w.formationDate > f) f = w.formationDate;
+    }
+    if (f === undefined) return false;
+    const letter = wtfLabel.split(".")[0];
+    const fd = f;
+    return watchIntervals.some((i) => i.letter === letter && i.entry <= fd && (i.exit === null || fd <= i.exit));
+  }
+  function barTheoryHeldByOpenInvalidSarEntry(wtfLabel: string, date: string): boolean {
+    if (windowFormedInWatchEntry(wtfLabel, date)) return true;
+    if (windowHeldByOlderInvalidSar(wtfLabel, date)) return true;
+    const letter = wtfLabel.split(".")[0];
+    return allInvalidSarEntryWindows.some((w) => {
+      if (w.letter !== letter || date < w.sinceDate) return false;
+      const end = w.untilDate ?? newerSarAfter(w.letter, w.red2Date, w.sinceDate);
+      if (end !== null && date > end) return false;
+      return !tarFirstIntervals.some((i) => i.wtfLabel === wtfLabel && i.entry < w.sinceDate && (i.exit === null || i.exit >= w.sinceDate));
+    });
+  }
   function barTheorySuppressedByInvalidSar(wtfLabel: string, date: string): boolean {
     const letter = wtfLabel.split(".")[0];
     return allInvalidSarEntryWindows.some(
@@ -521,10 +604,10 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
   // BAR THEORY's own TAR/TAR ENTRY ladder + nested BAR1->BAR2 route
   for (const r of ctt.results) {
     if (r.displaySuppressed) continue;
-    if (!barTheorySuppressedByInvalidSar(r.wtfLabel, r.entryDate)) addDtf(r.entryDate, `${r.side} (BAR THEORY, ${r.wtfLabel})`);
-    if (r.exitType !== "still open" && !barTheorySuppressedByInvalidSar(r.wtfLabel, r.exitDate)) {
-      addDtf(r.exitDate, `${r.exitType} (BAR THEORY, ${r.wtfLabel})`);
-    }
+    // An entry's exit goes wherever its entry went (front or backend).
+    if (barTheoryHeldByOpenInvalidSarEntry(r.wtfLabel, r.entryDate)) continue;
+    addDtf(r.entryDate, `${r.side} (BAR THEORY, ${r.wtfLabel})`);
+    if (r.exitType !== "still open") addDtf(r.exitDate, `${r.exitType} (BAR THEORY, ${r.wtfLabel})`);
   }
   // A TAR ENTRY still open (no SL / SAR exit yet) is a real, live
   // position -- per the user's own rule it shows on its entry date, the
@@ -532,8 +615,33 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
   // TAR ENTRY reactivates 12/04/2023 and stays open.
   for (const l of ctt.live) {
     if (l.side !== "TAR ENTRY" || l.displaySuppressed) continue;
-    if (barTheorySuppressedByInvalidSar(l.wtfLabel, l.since)) continue;
+    if (barTheoryHeldByOpenInvalidSarEntry(l.wtfLabel, l.since)) continue;
     addDtf(l.since, `TAR ENTRY (BAR THEORY, ${l.wtfLabel})`);
+  }
+  // A formation (TAR / BAR) is held at the backend only while an INVALID
+  // SAR ENTRY is open; everything that follows it (its SL, BAR THEORY's
+  // RED1 / RED2) goes wherever that formation went.
+  const isFormation = (label: string) => label === "TAR" || label === "BAR" || label === "TAR ENTRY" || label === "BAR ENTRY";
+  function barTheoryCpHeld(cp: { wtfLabel: string; date: string; label: string }): boolean {
+    if (barTheoryHeldByOpenInvalidSarEntry(cp.wtfLabel, cp.date)) return true;
+    if (isFormation(cp.label)) return false;
+    const want = cp.label === "BAR SL" ? "BAR" : "TAR";
+    let owner: { date: string } | undefined;
+    for (const f of ctt.barTheoryCheckpoints) {
+      if (f.wtfLabel !== cp.wtfLabel || f.label !== want || f.date > cp.date) continue;
+      if (owner === undefined || f.date >= owner.date) owner = f;
+    }
+    if (owner === undefined) return barTheorySuppressedByInvalidSar(cp.wtfLabel, cp.date);
+    // An INVALID SAR ENTRY opened between the formation and this row: the
+    // INVALID SAR side keeps the rest of that chain at the backend, up to
+    // its INVALID SAR SL. Confirmed real-data (WOCKPHARMA, window B.2): TAR
+    // 18/03/2025, INVALID SAR ENTRY 19/03 - SL 04/04; TAR SL 07/04/2025
+    // (the INVALID SAR SL day) stays at the backend.
+    const letter = cp.wtfLabel.split(".")[0];
+    const o = owner.date;
+    if (allInvalidSarEntryWindows.some((w) => w.letter === letter && w.sinceDate > o && w.sinceDate <= cp.date))
+      return barTheorySuppressedByInvalidSar(cp.wtfLabel, cp.date);
+    return barTheoryHeldByOpenInvalidSarEntry(cp.wtfLabel, owner.date);
   }
   for (const cp of ctt.barTheoryCheckpoints) {
     // displaySuppressed governs the TAR-vs-BAR-ENTRY route rivalry for
@@ -541,7 +649,7 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
     // event -- the bare "TAR" formation shows even when the TAR-ENTRY
     // route goes on to be the one with its own entry/exit row (e.g.
     // 2006-07-31 TAR -> 2006-08-08 TAR ENTRY, ICICIBANK letter C).
-    if (barTheorySuppressedByInvalidSar(cp.wtfLabel, cp.date)) continue;
+    if (barTheoryCpHeld(cp)) continue;
     // Per the user's own rule (2026-12-05): a TAR that re-forms after a
     // bare TAR SL while this window's BAR ENTRY (the side holding front
     // status) is open is recorded at the backend, with its own TAR SL.
@@ -582,6 +690,13 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
   const ptEntryIntervals = ptResults
     .filter((r) => r.side === "BAR ENTRY")
     .map((r) => ({ letter: r.letter, entry: r.entryDate, exit: r.exitType === "still open" ? null : r.exitDate }));
+  // Per the user's own rule (2026-12-14): Prime Trend's BAR ENTRY
+  // reactivated after its SAR exit (the post-SAR watch) is a PRIME TREND
+  // BAR ENTRY too -- open until its own SL or the next SAR of the letter.
+  // Confirmed real-data (BHARTIARTL, letter B): BAR ENTRY 20/10/2020 is
+  // open until SAR 25/03/2021, so INVALID SAR 07/01/2021 and its INVALID
+  // SAR ENTRY / SL rows of January-March 2021 are at the backend.
+  ptEntryIntervals.push(...watchIntervals);
   for (const [date, evs] of Array.from(dtfEvents.entries())) {
     const kept = evs.filter((ev) => {
       if (!ev.startsWith("INVALID SAR")) return true;

@@ -1230,6 +1230,22 @@ function stepInvalidSarRaw(
         s.reformFloor = cur.l;
         s.mode = "SEEK_REFORM";
         invalidSarSlNow = true;
+        // Per the user's own rule (2026-12-15): the INVALID SAR SL candle
+        // can itself reactivate the SAR, when it also closes below the
+        // lowest low seen since this SAR first fired -- the same breach
+        // SEEK_REFORM checks on a later day. Confirmed real-data
+        // (BHARTIARTL, RED2(A) 30/08/2004): INVALID SAR SL and SAR
+        // (reactivated) both 09/09/2004.
+        if (cur.l <= s.historicalFloor && cur.c <= s.historicalFloor + EPS) {
+          freshSarNow = true;
+          s.reactivatedSar = true;
+          s.preReactivationRatchet = s.refHigh;
+          sarLevel = s.historicalFloor;
+          s.refHigh = cur.h;
+          s.refLow = cur.l;
+          s.mode = "SEEK_INVALID";
+          s.sarSlSinceLastSar = false;
+        }
       }
       break;
     }
@@ -1501,6 +1517,11 @@ function checkpointForInvalidSarStep(
     return [
       { date: cur.date, label: "INVALID SAR ENTRY SL", price: result.closed.exitPrice },
       { date: cur.date, label: "INVALID SAR SL", price: cur.l },
+    ];
+  if (result.invalidSarSlNow && result.freshSarNow)
+    return [
+      { date: cur.date, label: "INVALID SAR SL", price: cur.l },
+      { date: cur.date, label: "SAR", price: cur.l, level: result.sarLevel ?? undefined },
     ];
   if (result.invalidSarSlNow) return [{ date: cur.date, label: "INVALID SAR SL", price: cur.l }];
   if (result.sarSlNow) return [{ date: cur.date, label: "SAR SL", price: cur.h }];

@@ -242,6 +242,8 @@ class LevelState {
   mode: Mode;
   doorOpen = false;
   red: RedGate | null = null;
+  // Whether the current RED1 was shown (its INVALID RED1 is shown with it).
+  redShown = false;
   everSawRed1 = false; // persists even after `red` resolves (confirmed/invalid) -- unlocks TAR-seeking permanently
   // Permanent, one-way flag -- set the moment a GENUINELY NEW RED1->RED2
   // confirms (the second or later one for this window, per `firstEver`
@@ -508,7 +510,8 @@ function stepLevelRaw(
       // shown.
       s.red = new RedGate(cur.h, cur.l);
       s.everSawRed1 = true; // unlocks TAR-seeking permanently, regardless of how this red resolves
-      if (!s.doorOpen && s.mode !== "SEEK_TAR") s.checkpoints.push({ date: cur.date, label: "RED1", price: cur.l });
+      s.redShown = !s.doorOpen && s.mode !== "SEEK_TAR";
+      if (s.redShown) s.checkpoints.push({ date: cur.date, label: "RED1", price: cur.l });
     }
   } else {
     const result = stepRed(s.red, prev, cur);
@@ -528,6 +531,11 @@ function stepLevelRaw(
       if (firstEver && s.mode !== "SEEK_TAR") s.checkpoints.push({ date: cur.date, label: "RED2", price: cur.l });
     } else if (result === "invalid") {
       s.red = null;
+      // Per the user's own rule (2026-12-15): a shown RED1 that is
+      // cancelled shows its INVALID RED1. Confirmed real-data (BHARTIARTL,
+      // window A.1): RED1 27/07/2004 -> INVALID RED1 30/07/2004.
+      if (s.redShown && !s.doorOpen) s.checkpoints.push({ date: cur.date, label: "INVALID RED1", price: cur.h });
+      s.redShown = false;
     }
   }
 
