@@ -310,6 +310,42 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
 
   // PRIME TREND (BAR/BAR ENTRY ladder, WTF-anchored, Stage 2)
   const ptResults = computePrimeTrend(wtfRows, dtfRows);
+  // Per the user's own rule (a senior's DTF TZ BUY / BAR ENTRY outranks a
+  // junior, and terminates it): while a letter's own PRIME TREND BAR
+  // ENTRY is open, that letter's RED1 / INVALID RED1 / RED2 / BAR / BAR 2
+  // / BAR SL rows are shown even if the WTF engine had put it to sleep
+  // behind a junior's earlier TZ GREEN. Confirmed real-data (SUNPHARMA,
+  // letter B): junior D's TZ GREEN 26/09/2022 left B dormant; B's BAR
+  // ENTRY 12/07/2023 - 23/04/2024 hid RED1 21/08/2023 ... RED2 15/04/2024,
+  // leaving SAR 23/04/2024 with no visible RED1 -> RED2.
+  {
+    const famEvents = new Set(["RED1", "INVALID RED1", "RED2", "BAR", "BAR 2", "BAR SL", "BAR SL2", "BAR 2 SL"]);
+    const openAt = (letter: string, date: string) =>
+      ptResults.some(
+        (r) => r.side === "BAR ENTRY" && r.letter === letter && r.entryDate <= date && (r.exitType === "still open" || date <= r.exitDate)
+      );
+    for (const h of wtfHiddenLog) {
+      if (!famEvents.has(h.event)) continue;
+      const ev = `${h.event}(${h.label ?? h.letter})`;
+      if ((wtfEvents.get(h.date) ?? []).includes(ev)) continue;
+      if (!openAt(h.letter, h.date)) continue;
+      addWtf(h.date, ev);
+    }
+  }
+  // A shown BAR SL must not show without the BAR it ends (same idea as
+  // the BAR 2 backfill above). Confirmed real-data (SUNPHARMA, B.1): BAR
+  // 10/06/2024 backend-only, BAR SL 18/06/2024 shown.
+  for (const [date, evs] of Array.from(wtfEvents.entries())) {
+    for (const ev of evs) {
+      const m = /^BAR SL\(([A-Z]+\.\d+)\)$/.exec(ev);
+      if (!m) continue;
+      const bar = wtfHiddenLog.filter((h) => h.event === "BAR" && h.label === m[1] && h.date < date).pop();
+      if (bar === undefined || (wtfEvents.get(bar.date) ?? []).includes(`BAR(${m[1]})`)) continue;
+      const prevSl = wtfHiddenLog.filter((h) => h.event === "BAR SL" && h.label === m[1] && h.date < date).pop();
+      if (prevSl !== undefined && prevSl.date > bar.date) continue;
+      addWtf(bar.date, `BAR(${m[1]})`);
+    }
+  }
   for (const r of ptResults) {
     // Skip "INVALID SAR ENTRY" rows here -- the RED2-anchored checkpoint
     // ladder below (computePrimeTrendCheckpoints) already covers this
