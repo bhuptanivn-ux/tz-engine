@@ -1775,6 +1775,11 @@ export function juniorEndedBySenior(
  * snapshot here is keyed by pid (stable for one branch's whole life),
  * never by letter alone -- letter is only resolved from pid at the point
  * of use. */
+// Whether the last DTF-aware runWtfTrace settled (two rounds in a row gave
+// the same weekly trace). Read by scripts/ruleChecks.ts, which fails loudly
+// when it did not -- an unsettled run is where letter-keyed lookups drift.
+export let lastWtfSettleConverged = true;
+
 export function runWtfTrace(
   wtfDays: Day[],
   barSl2LogOut?: { label: string; date: string; low: number }[],
@@ -1818,6 +1823,15 @@ export function runWtfTrace(
     let seniorEscalatedAt: GateFn | undefined;
     let activeInWeek: GateFn | undefined;
     let dtfDoor: ((letter: string, weekDate: string, bornDate: string) => boolean | undefined) | undefined;
+    let sar2ByBarSl2Date: ((barSl2Date: string) => string | null) | undefined;
+    // Kept across every settling round: a BAR SL2's week and its SAR 2 are
+    // the same whichever round (or letter) found it -- the rounds can
+    // alternate without settling (FILATEX 2023).
+    const sar2ByBarSl2Week = new Map<string, string>();
+    const withHaltHook = (e: TZEngine) => {
+      e.sar2DateForBarSl2 = sar2ByBarSl2Date;
+      return e;
+    };
     const dtfDatesByWeek = new Map<string, string[]>();
     {
       let wi = 0;
@@ -1831,6 +1845,7 @@ export function runWtfTrace(
       }
     }
     const MAX_ROUNDS = 6;
+    lastWtfSettleConverged = false;
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const intervals = barEntryActiveIntervals(wtfRowsForGate, dtfRowsForGate, trace);
       // "BAR SL 2 - SAR - SAR 2 is mandatory for REAR" -- see
@@ -1848,6 +1863,9 @@ export function runWtfTrace(
       // form (RED 2's SAR 2 on 04/03/2022 and 13/05/2022 does not count).
       // barSl2Sar2 is filled just below, in the same pass as pauseDates.
       const barSl2Sar2 = new Map<string, { barSl2Date: string; sar2Date: string | null }[]>();
+      // Letter-agnostic: the SAR 2 of a BAR SL2, keyed by the BAR SL2's own
+      // week (the same week whatever letter a round's trace gave it).
+      sar2ByBarSl2Date = (barSl2Date) => sar2ByBarSl2Week.get(barSl2Date) ?? null;
       sar2ConfirmedBefore = (letter, date, bornDate) => {
         let latest: { barSl2Date: string; sar2Date: string | null } | undefined;
         for (const e of barSl2Sar2.get(letter) ?? []) {
@@ -1874,6 +1892,7 @@ export function runWtfTrace(
           const r = postBarSl2Race(dtfDays, trace, { family: "TZ BUY 2", letter, formationDate: wtfDays[0].date, endDate: day.date, endEvent: e, endPrice: day.l });
           const sl2List = barSl2Sar2.get(letter) ?? [];
           sl2List.push({ barSl2Date: day.date, sar2Date: r !== null ? r.raceTriggeredDate : null });
+          if (r !== null && r.raceTriggeredDate !== null && !sar2ByBarSl2Week.has(day.date)) sar2ByBarSl2Week.set(day.date, r.raceTriggeredDate);
           barSl2Sar2.set(letter, sl2List);
           if (r !== null && r.raceTriggeredDate !== null) {
             const list = pauseDates.get(letter) ?? [];
@@ -1950,14 +1969,17 @@ export function runWtfTrace(
         }
         return pick?.open;
       };
-      const nextTrace = runWtfTraceCore(wtfDays, new TZEngine(true, activeAt, everActiveBefore, sar2ConfirmedBefore, seniorEscalatedAt, activeInWeek, dtfDoor));
+      const nextTrace = runWtfTraceCore(wtfDays, withHaltHook(new TZEngine(true, activeAt, everActiveBefore, sar2ConfirmedBefore, seniorEscalatedAt, activeInWeek, dtfDoor)));
       const stable = wtfTraceEventsEqual(trace, nextTrace);
       trace = nextTrace;
-      if (stable) break;
+      if (stable) {
+        lastWtfSettleConverged = true;
+        break;
+      }
     }
     return runWtfTraceCore(
       wtfDays,
-      new TZEngine(true, activeAt, everActiveBefore, sar2ConfirmedBefore, seniorEscalatedAt, activeInWeek, dtfDoor),
+      withHaltHook(new TZEngine(true, activeAt, everActiveBefore, sar2ConfirmedBefore, seniorEscalatedAt, activeInWeek, dtfDoor)),
       barSl2LogOut,
       hiddenEventLogOut
     );

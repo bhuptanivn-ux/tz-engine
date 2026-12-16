@@ -345,6 +345,11 @@ export class TZEngine {
   // until its own SAR 2" event that governs whether a later TZ GREEN(newLetter)
   // is a genuine new lineage or more noise.
   barSl2Log: { label: string; date: string; low: number }[] = [];
+  // DTF hook (set by lib/primeTrend.ts's runWtfTrace): the date the DTF
+  // "SAR 2" confirmed for the BAR SL2 of week `barSl2Date`, or null if
+  // none (yet). Keyed by the BAR SL2's own week, never by letter -- see
+  // barFamilyAllowed's halt check.
+  sar2DateForBarSl2?: (barSl2Date: string) => string | null;
 
   // Every BAR/BAR 2 formation and top-level RED1/RED2/INVALID RED1,
   // backend-true regardless of visible output -- same reasoning as
@@ -958,7 +963,13 @@ export class TZEngine {
     // user's own rule, "no junior or senior cycle active, next green is
     // the start of a new junior cycle."
     const tipNothingLive = tip !== null && tip.redEver && tip.buy !== null && !this.buyCurrentlyLive(tip);
-    const eligibleAnchor = tip !== null && (tip.redSinceEscalation || tipNothingLive) && tipLacksPrimeTrend;
+    // Per the user's own rule: "BAR SL 2 - SAR - SAR 2 confirmed the halt
+    // in the current cycle. A race will start. PERIOD." -- the halted tip
+    // no longer holds anything back: the next green candle is the new
+    // cycle's TZ GREEN (unless REAR takes it first). Confirmed real-data
+    // (FILATEX, letter C): SAR 2 31/03/2023 -> TZ GREEN 02/05/2023.
+    const tipHalted = tip !== null && this.cycleHaltedByBarSl2Race(branchLabel(tip.id), cur.date, tip.bornDate);
+    const eligibleAnchor = tip !== null && (tipHalted || ((tip.redSinceEscalation || tipNothingLive) && tipLacksPrimeTrend));
     const canSpawn = eligibleAnchor || tip === null;
     let newBranchId: number | null = null;
     if (canSpawn && cur.l >= prev.l && cur.h > prev.h && cur.h - prev.h >= THRESH - EPS && cur.c >= prev.h) {
@@ -1820,7 +1831,27 @@ export class TZEngine {
   // even backend-only before PRIME TREND has ever activated, which is what
   // barTheoryAllowed below still permits for its other callers.
   private barFamilyAllowed(letter: string, date: string, bornDate: string): boolean {
+    if (this.cycleHaltedByBarSl2Race(letter, date, bornDate)) return false;
     return this.barEntryActiveAt !== undefined && this.barEntryActiveAt(letter, date, bornDate);
+  }
+
+  // Per the user's own rule: "BAR SL 2 - SAR - SAR 2 confirmed the halt in
+  // the current cycle. A race will start. PERIOD." Once this branch's own
+  // BAR SL2 has its DTF SAR 2 confirmed, the cycle is over: none of its
+  // lineages (not even a newer bare BAR) forms or re-forms a BAR / RED1
+  // any more -- only REAR or a new cycle's TZ GREEN can follow. Read off
+  // this engine's OWN BAR SL2 log (by the BAR SL2's week), never by a
+  // letter looked up elsewhere. Confirmed real-data (FILATEX, letter C):
+  // BAR SL2(C.1) 13/03/2023, SAR 29/03, SAR 2 31/03/2023 -- 02/05/2023 is
+  // TZ GREEN, not BAR(C.2).
+  private cycleHaltedByBarSl2Race(letter: string, date: string, bornDate: string): boolean {
+    if (this.sar2DateForBarSl2 === undefined) return false;
+    for (const e of this.barSl2Log) {
+      if (e.label.split(".")[0] !== letter || e.date < bornDate || e.date > date) continue;
+      const sar2 = this.sar2DateForBarSl2(e.date);
+      if (sar2 !== null && date >= sar2) return true;
+    }
+    return false;
   }
 
   private barTheoryAllowed(letter: string, date: string, bornDate: string): boolean {
