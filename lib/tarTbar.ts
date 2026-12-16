@@ -219,7 +219,7 @@ export interface TarTbarResult {
 export interface TarTbarLiveStatus {
   wtfLabel: string;
   wtfFormationDate: string;
-  side: "TAR" | "TAR ENTRY";
+  side: "TAR" | "TAR ENTRY" | "BAR ENTRY";
   since: string;
   activationPrice: number;
   // TAR: TAR's own continuously-tracked reference low. TAR ENTRY: its
@@ -1209,7 +1209,7 @@ function simulateWindow(
   sarExitAt?: (date: string) => number | null,
   voidFrom?: string | null,
   entriesFrom?: string | null,
-  openNestedOut?: { entryDate: string; entryPrice: number; hh: number; hhDate: string }[],
+  openNestedOut?: { entryDate: string; entryPrice: number; hh: number; hhDate: string; refLow: number }[],
   tailSarExitAt?: (date: string) => number | null
 ): TarTbarLiveStatus[] {
   const liveStatuses: TarTbarLiveStatus[] = [];
@@ -1327,7 +1327,7 @@ function simulateWindow(
   // BAR" took over) -- reported so the caller can close it at its real
   // later exit, the same way a still-open TAR ENTRY is.
   if (openNestedOut && s.nestedMode === "BAR2_ACTIVE" && s.nestedEntryDate !== null) {
-    openNestedOut.push({ entryDate: s.nestedEntryDate, entryPrice: s.nestedEntryPrice as number, hh: s.nestedHH, hhDate: s.nestedHHDate as string });
+    openNestedOut.push({ entryDate: s.nestedEntryDate, entryPrice: s.nestedEntryPrice as number, hh: s.nestedHH, hhDate: s.nestedHHDate as string, refLow: s.nestedBar2RefLow });
   }
 
   if (checkpointsOut) {
@@ -3097,7 +3097,7 @@ export function computeTarTbar(
     return next ?? "9999-12-31";
   }
   const openTarEntryUntilByLetter = new Map<string, string | null>();
-  const openNested: { entryDate: string; entryPrice: number; hh: number; hhDate: string }[] = [];
+  const openNested: { entryDate: string; entryPrice: number; hh: number; hhDate: string; refLow: number }[] = [];
   // PRIME TREND's own entries (BAR ENTRY, INVALID SAR ENTRY), per letter,
   // for the "no active entry" condition of the user's rule 2 below.
   const primeTrendEntries = computePrimeTrend(wtfDays, dtfDays).map((r) => ({
@@ -3251,6 +3251,9 @@ export function computeTarTbar(
     // theory entry"). Confirmed real-data (ICICIBANK.NS, window F.3): BAR
     // ENTRY 04/07/2022, window ended by BAR(F.4) 03/10/2022, SAR 06/01/2023.
     // Until then it counts as an open BAR THEORY entry for later windows.
+    // How long this window's still-open nested BAR ENTRY holds later
+    // windows back (null = open to the end of the data).
+    let nestedHold: string | null | undefined = undefined;
     for (const o of openNested.splice(0)) {
       const laterSar = (sarExitsByLetter.get(gateLetter) ?? []).find((x) => x.date > o.entryDate);
       const cp = barTheoryCheckpoints
@@ -3271,7 +3274,25 @@ export function computeTarTbar(
           displaySuppressed: cp?.displaySuppressed ?? false,
         });
       }
+      // Per the user's own finding (2026-12-16): a nested BAR ENTRY still
+      // open with no later SAR is a live position -- reported like a still
+      // open TAR ENTRY, not dropped. Confirmed real-data (SUNPHARMA, window
+      // B.4): BAR ENTRY 29/04/2026, open at the end of the data.
+      if (laterSar === undefined) {
+        live.push({
+          wtfLabel: w.wtfLabel,
+          wtfFormationDate: w.formationDate,
+          side: "BAR ENTRY",
+          since: o.entryDate,
+          activationPrice: o.entryPrice,
+          stopLoss: o.refLow,
+          highestHigh: o.hh,
+          highestHighDate: o.hhDate,
+          displaySuppressed: cp?.displaySuppressed ?? false,
+        });
+      }
       const until = laterSar !== undefined ? laterSar.date : null;
+      if (nestedHold === undefined || until === null || (nestedHold !== null && until > nestedHold)) nestedHold = until;
       const prevUntil = openTarEntryUntilByLetter.get(gateLetter);
       if (prevUntil === undefined || (prevUntil !== null && (until === null || until > prevUntil))) openTarEntryUntilByLetter.set(gateLetter, until);
     }
@@ -3300,6 +3321,16 @@ export function computeTarTbar(
     } else if (thisWindowTarEntryLive !== undefined) {
       const laterSar = (sarExitsByLetter.get(gateLetter) ?? []).find((s) => s.date > thisWindowTarEntryLive.since);
       openTarEntryUntilByLetter.set(gateLetter, laterSar ? laterSar.date : null);
+    }
+    // Per the user's own rule ("Unless there is no exit for earlier BAR
+    // THEORY, new BAR ENTRY will not be possible"): this window's
+    // still-open nested BAR ENTRY keeps holding later windows back even
+    // when this window's own TAR ENTRY closed earlier. Confirmed real-data
+    // (SUNPHARMA, window B.4): TAR ENTRY SL 02/04/2026, BAR ENTRY
+    // 29/04/2026 still open -- BAR(B.5) 15/06/2026 gets no BAR THEORY.
+    if (nestedHold !== undefined) {
+      const cur = openTarEntryUntilByLetter.get(gateLetter);
+      if (cur === undefined || nestedHold === null || (cur !== null && nestedHold > cur)) openTarEntryUntilByLetter.set(gateLetter, nestedHold);
     }
     // Live status is suppressed only when THIS window's own TAR/TAR
     // ENTRY genuinely died with it -- "BAR SL"/"SAR 2 confirmed" are

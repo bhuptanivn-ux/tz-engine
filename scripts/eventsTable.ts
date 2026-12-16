@@ -446,7 +446,7 @@ export function buildEventsTable(dailyCsv: string, weeklyCsv: string, withLetter
       tarEntryIntervals.push({ wtfLabel: r.wtfLabel, letter: r.wtfLabel.split(".")[0], entry: r.entryDate, exit: r.exitDate });
   }
   for (const l of ctt.live) {
-    if (l.side === "TAR ENTRY" && !l.displaySuppressed)
+    if ((l.side === "TAR ENTRY" || l.side === "BAR ENTRY") && !l.displaySuppressed)
       tarEntryIntervals.push({ wtfLabel: l.wtfLabel, letter: l.wtfLabel.split(".")[0], entry: l.since, exit: null });
   }
   // Only the INVALID SAR ENTRY of the TAR window's own governing RED2
