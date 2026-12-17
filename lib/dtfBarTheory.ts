@@ -295,6 +295,7 @@ export class DtfBarTheoryEngine {
     this.dayDoubts = [];
     this.dayHidden = [];
     const byCycle = new Map<Cycle, string[]>();
+    for (const c of this.cycles) c.greenSlToday = false;
     for (const cyc of this.cycles) {
       if (!cyc.active) continue;
       this.cur = cyc;
