@@ -102,6 +102,11 @@ export class BarLineage {
   // (that allowlist exists for a lineage that was already visible before
   // going dormant, not one with no prior visible existence at all).
   bornDormant = false;
+  // Per the user's own rule (RELIANCE A.5, 13/12/2010): set once this
+  // escalated (BAR 2) lineage's BAR SL has had an INVALID BAR SL. It stays
+  // dormant below its BAR SL reference low and can re-confirm BAR SL and
+  // then BAR SL 2, until a NEWER BAR confirms its own BAR 2.
+  revived = false;
   constructor(public label: string, public refHigh: number, public refLow: number) {}
 }
 
@@ -1549,8 +1554,15 @@ export class TZEngine {
       // terminated here, same as one that was never SL'd at all; only a
       // still-un-invalidated SL'd lineage keeps its "track toward BAR SL 2"
       // privilege.
+      // Per the user's own rule (RELIANCE A.5): "If BAR reformed after the
+      // INVALID BAR SL gets BAR 2 than earlier BAR SL will be terminated"
+      // -- also once that earlier BAR SL has re-confirmed (revived), as
+      // long as it has not reached BAR SL 2.
+      const newestIdx = buy.barLineages.indexOf(newestLin);
       const surviving = buy.barLineages.filter(
-        (l) => l === newestLin || (l.sl !== null && !l.sl.invalidated),
+        (l, i) =>
+          l === newestLin ||
+          (l.sl !== null && !l.sl.invalidated && !(l.revived && !l.sl.sl2 && i < newestIdx)),
       );
       buy.barLineages = surviving;
       for (const linSurvivor of surviving) {
@@ -2397,17 +2409,15 @@ export class TZEngine {
     let rearWinner: [number, number] | null = null;
     let sl2ConfirmedToday = false;
     let reactivatedThisCandle = false;
-    const perLineageEv = new Map<string, string[]>();
-    const lineageObjs = new Map<string, BarLineage>();
+    const perLineageEv = new Map<BarLineage, string[]>();
     const preEv: string[] = [];
 
     const newestForRed1 = this.newestLiveLineage(buy.barLineages);
 
     if (rearWinner === null) {
       for (const lin of Array.from(buy.barLineages)) {
-        lineageObjs.set(lin.label, lin);
         const linEv: string[] = [];
-        perLineageEv.set(lin.label, linEv);
+        perLineageEv.set(lin, linEv);
         if (lin.sl === null) {
           if (cur.l < lin.refLow && lin.refLow - cur.l >= THRESH - EPS && cur.c <= lin.refLow + EPS) {
             linEv.push(`BAR SL(${lin.label})`);
@@ -2529,6 +2539,18 @@ export class TZEngine {
             // active (see barTheoryAllowed's own doc comment).
             const primeTrendGateOpen = this.barFamilyAllowed(branchLabel(pc.id), cur.date, pc.bornDate);
             if (isNewest && this.barEntryShape(prev, cur) && buy.barPending && primeTrendGateOpen) {
+              // Per the user's own rule (RELIANCE A.5): "UNLESS NEW BAR -
+              // BAR 2 DOES NOT CONFIRM, BAR SL - BAR SL 2 CAN OCCUR FOR"
+              // the escalated BAR. The reformed BAR is a fresh bare BAR;
+              // the old BAR / BAR 2 stays behind as a dormant lineage of
+              // its own (same label), watching its BAR SL reference low.
+              if (lin.bar2 !== null) {
+                const old = Object.assign(Object.create(Object.getPrototypeOf(lin)), lin) as BarLineage;
+                sl.invalidated = true;
+                old.revived = true;
+                const at = buy.barLineages.indexOf(lin);
+                buy.barLineages.splice(at, 0, old);
+              }
               lin.sl = null;
               lin.refHigh = cur.h;
               lin.refLow = cur.l;
@@ -2566,6 +2588,7 @@ export class TZEngine {
               }
             } else {
               sl.invalidated = true;
+              lin.revived = true;
               linEv.push(...this.dormantBarLowCheck(buy, lin, sl, cur));
             }
             continue;
@@ -2673,9 +2696,9 @@ export class TZEngine {
     }
 
     if (sl2ConfirmedToday) {
-      for (const [label, linObj] of lineageObjs) {
+      for (const linObj of Array.from(perLineageEv.keys())) {
         if (linObj.sl !== null && !linObj.sl.sl2) {
-          perLineageEv.set(label, []);
+          perLineageEv.set(linObj, []);
         }
       }
       // A bare (never-escalated) lineage that is NEWER than every lineage
@@ -2753,7 +2776,7 @@ export class TZEngine {
       const surviving: BarLineage[] = [];
       const dropped: BarLineage[] = [];
       for (const l of buy.barLineages) {
-        if (l.sl === null || (!l.sl.invalidated && l.bar2 !== null)) {
+        if (l.sl === null || l.bar2 !== null) {
           surviving.push(l);
         } else {
           dropped.push(l);
@@ -2789,8 +2812,8 @@ export class TZEngine {
     // candle produced for them.
     if (pc.dormant) {
       ev = ev.filter((e) => {
-        const lin = lineageObjs.get(labelOf(e));
-        return !(lin && lin.bornDormant);
+        const lins = Array.from(perLineageEv.keys()).filter((l) => l.label === labelOf(e));
+        return !(lins.length > 0 && lins.every((l) => l.bornDormant));
       });
     }
 
