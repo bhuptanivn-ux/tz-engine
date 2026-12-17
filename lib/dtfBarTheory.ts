@@ -63,6 +63,10 @@
 //   A TZ BUY ENTRY SL during that race drops REAR B; the race goes on while
 //     TZ BUY is active (TZ BUY ENTRY again on the next green candle). TZ BUY
 //     SL as well: the TZ BUY SL race (REAR A).
+// For now (REAR_RACE off): TZ BUY SL 2 and BAR SL 3 end the cycle on the
+//   front end, with no race, and a new cycle may start. The earlier cycle's
+//   REAR theory runs on in the back end (its events hidden); it does not
+//   block or end later cycles. With REAR_RACE on:
 // Race (after TZ BUY SL 2 or BAR SL 3). This house wins at its 1st BAR ENTRY
 //   after REAR ENTRY (REAR -> REAR ENTRY -> RED1 -> RED2 -> BAR -> BAR
 //   ENTRY). The new house wins at its BAR ENTRY after its TZ BUY ENTRY. The new house is
@@ -72,6 +76,12 @@
 //   up with every new high).
 
 import { THRESH, EPS, type Day, type HistoryRowLike } from "./tzEngineWtf";
+
+/** REAR theory switch (user, for now: off). Off: TZ BUY SL 2 and BAR SL 3 end
+ * the cycle on the front end with no race, and a new cycle may start; the
+ * earlier cycle's REAR theory runs in the back end only (its events go to
+ * `dayHidden`). On: the REAR / REAR ENTRY race decides between the cycles. */
+const REAR_RACE = false;
 
 function breaksRef(prev: Day, cur: Day, ref: number): boolean {
   return cur.l >= prev.l && cur.h > ref && cur.h - ref >= THRESH - EPS && cur.c >= ref;
@@ -256,6 +266,11 @@ export class Cycle {
   greenSlToday = false;
   /** Lost a race: keeps running in the background, nothing of it is shown. */
   dormant = false;
+  /** REAR theory in the back end (REAR_RACE off): after TZ BUY SL 2 / BAR SL
+   * 3 this cycle runs on with its events hidden; a new cycle may start. */
+  backend = false;
+  /** The day this cycle moved to the back end (that day's events still show). */
+  backendToday = false;
   constructor(public seq: number, public refHigh: number, public refLow: number) {}
 }
 
@@ -290,11 +305,12 @@ export class DtfBarTheoryEngine {
       if (!cyc.active) continue;
       this.cur = cyc;
       cyc.greenSlToday = false;
+      cyc.backendToday = false;
       byCycle.set(cyc, this.evalHouse(cyc, prev, cur));
     }
     // TZ GREEN SL ends that cycle and every later cycle (user-confirmed).
     for (const g of this.cycles) {
-      if (!g.greenSlToday) continue;
+      if (!g.greenSlToday || g.backend) continue; // a back-end cycle ends only itself
       for (const c of this.cycles) {
         if (c.seq <= g.seq || !c.active) continue;
         c.active = false;
@@ -325,9 +341,12 @@ export class DtfBarTheoryEngine {
     }
 
     const ev: TaggedEvent[] = [];
+    const backendHidden: TaggedEvent[] = [];
     for (const [cyc, texts] of byCycle) {
       if (cyc.dormant) continue; // dormant: nothing of it is shown
-      for (const text of texts) ev.push({ seq: cyc.seq, text });
+      // A back-end cycle (REAR theory, REAR_RACE off): its events are hidden.
+      const out = cyc.backend && !cyc.backendToday ? backendHidden : ev;
+      for (const text of texts) out.push({ seq: cyc.seq, text });
     }
     // A dormant house shows nothing, not even its back-end (hidden) events; a
     // house terminated today by a race shows nothing either.
@@ -336,10 +355,10 @@ export class DtfBarTheoryEngine {
       return c === undefined || c.dormant || !byCycle.has(c);
     };
     this.dayDoubts = this.dayDoubts.filter((d) => !silent(d.seq));
-    this.dayHidden = this.dayHidden.filter((d) => !silent(d.seq));
+    this.dayHidden = [...this.dayHidden.filter((d) => !silent(d.seq)), ...backendHidden];
 
     // A new house may start when no shown house is live outside an open race.
-    const blocking = this.cycles.some((c) => c.active && !c.dormant && !c.race?.open);
+    const blocking = this.cycles.some((c) => c.active && !c.dormant && !c.backend && !c.race?.open);
     if (!blocking && green(prev, cur)) {
       this.seq += 1;
       const fresh = new Cycle(this.seq, cur.h, cur.l);
@@ -358,6 +377,15 @@ export class DtfBarTheoryEngine {
   }
 
   private openRace(cyc: Cycle, kind: "TZ" | "BAR"): void {
+    if (!REAR_RACE) {
+      // No race: the cycle ends on the front end; its REAR theory runs on in
+      // the back end, and a new cycle may start (user-confirmed).
+      if (!cyc.backend) {
+        cyc.backend = true;
+        cyc.backendToday = true;
+      }
+      return;
+    }
     if (cyc.race === null || !cyc.race.open) cyc.race = new Race(kind);
   }
 
