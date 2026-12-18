@@ -222,6 +222,10 @@ export class TzLevel {
   /** A RED2 has completed since the last BAR ENTRY: the next BAR -> BAR
    * ENTRY closes the door on BAR SL 3 below an earlier BAR SL 2. */
   red2SinceEntry = false;
+  /** SAR reference: the low of the latest RED2 of the RED gate (LL lowers
+   * it). SAR is a decisive close below it, until the new BAR -> BAR ENTRY
+   * confirms (user-confirmed). */
+  sarRef: number | null = null;
   constructor(refHigh: number, refLow: number) {
     this.s1 = new Stage1("TZ BUY", refHigh, refLow);
   }
@@ -458,6 +462,7 @@ export class DtfBarTheoryEngine {
     if (r.includes("RED2")) {
       // RED2 arms BAR1 only while TZ BUY ENTRY is active (user-confirmed).
       tz.red2SinceEntry = true;
+      tz.sarRef = cur.l; // SAR armed at this RED2's low
       if (tz.entry !== null && !tz.entry.sl) tz.barPending = true;
       tz.redSeek = false;
       tz.red = null;
@@ -491,6 +496,19 @@ export class DtfBarTheoryEngine {
   private evalTz(cyc: Cycle, tz: TzLevel, prev: Day, cur: Day): string[] {
     let ev: string[] = [];
 
+    // SAR: a decisive close below the latest RED2's low (LL lowers it), until
+    // the new BAR -> BAR ENTRY confirms. Recorded only; it changes nothing
+    // else (user-confirmed).
+    if (tz.sarRef !== null) {
+      if (isSl(cur, tz.sarRef)) {
+        ev.push("SAR");
+        tz.sarRef = null;
+      } else {
+        const sl = quietLl(cur, tz.sarRef);
+        if (sl !== null) tz.sarRef = sl;
+      }
+    }
+
     // Bare TZ BUY SL (no TZ BUY ENTRY yet): TZ BUY again on the next green candle.
     if (tz.bareSl) {
       if (green(prev, cur)) {
@@ -511,7 +529,7 @@ export class DtfBarTheoryEngine {
         if (cur.h > tz.entryTop) tz.entryTop = cur.h;
         tz.seek = new RearSeek(tz.entryTop, false, "TZ BUY ENTRY");
         this.openRace(cyc, "TZ");
-        return ["TZ BUY SL2"];
+        return [...ev, "TZ BUY SL2"];
       }
       const bl = quietLl(cur, b.refLow);
       if (bl !== null) {
@@ -545,7 +563,7 @@ export class DtfBarTheoryEngine {
           tz.seek = null;
           tz.redSeek = true;
           tz.red = null;
-          return ["REAR ENTRY"];
+          return [...ev, "REAR ENTRY"];
         }
         if (this.evalRearTier(s.rear, "REAR A", cur, ev)) {
           // REAR SL: the next REAR must clear this REAR's running high.
@@ -557,11 +575,11 @@ export class DtfBarTheoryEngine {
       }
       if (breaksRef(prev, cur, s.target)) {
         s.rear = new Tier(cur.h, cur.l);
-        return ["REAR A"];
+        return [...ev, "REAR A"];
       }
       if (cur.h > s.target) {
         s.target = cur.h;
-        return [s.afterRearSl ? "INVALID REAR A HH" : `INVALID ${s.entryName} HH`];
+        return [...ev, s.afterRearSl ? "INVALID REAR A HH" : `INVALID ${s.entryName} HH`];
       }
       return ev;
     }
@@ -577,7 +595,7 @@ export class DtfBarTheoryEngine {
       s1.refHigh = cur.h;
       tz.redSeek = true;
       tz.red = null;
-      return ["TZ BUY ENTRY"];
+      return [...ev, "TZ BUY ENTRY"];
     }
 
     // Stage 1 (TZ BUY / REAR A) HH / LL / SL.
@@ -653,6 +671,7 @@ export class DtfBarTheoryEngine {
 
     // BAR stage (only while TZ BUY ENTRY is active) and RED gate.
     const bar = tz.entry !== null && !tz.entry.sl ? this.evalBarLineages(cyc, tz, prev, cur) : [];
+    if (bar.some(isBarEntryEvent)) tz.sarRef = null; // the new BAR ENTRY closes the SAR window
     if (!tz.barEntryEver && bar.some(isBarEntryEvent)) {
       tz.barEntryEver = true;
       ev = ev.filter((x) => x !== "TZ BUY ENTRY HH" && x !== "REAR ENTRY HH");
