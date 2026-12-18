@@ -658,7 +658,9 @@ export class DtfBarTheoryEngine {
       ev = ev.filter((x) => x !== "TZ BUY ENTRY HH" && x !== "REAR ENTRY HH");
     }
     ev.push(...bar);
-    ev.push(...this.evalRedGate(tz, prev, cur));
+    // No RED1 / RED2 on a TZ BUY ENTRY SL day (user-confirmed; BAR ENTRY SL
+    // days are not covered).
+    if (!ev.includes("TZ BUY ENTRY SL")) ev.push(...this.evalRedGate(tz, prev, cur));
     return ev;
   }
 
