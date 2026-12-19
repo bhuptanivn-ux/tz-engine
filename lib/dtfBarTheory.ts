@@ -25,7 +25,10 @@
 //     candle, once per TZ BUY; if that reactivated TZ BUY ENTRY hits SL, the
 //     cycle ends. TZ BUY ENTRY SL 2 (an SL below the TZ BUY ENTRY SL candle's
 //     low): no TZ BUY ENTRY reactivation; the next green candle starts a new
-//     cycle unless a first TZ BUY SL comes first (then TZ BUY again).
+//     cycle unless a first TZ BUY SL comes first (then TZ BUY again). That
+//     green candle leaves this cycle DORMANT, not ended: its events are still
+//     shown, a TZ BUY reactivation makes it active again, and it ends when a
+//     later cycle reaches TZ BUY ENTRY (or by TZ BUY SL 2 / TZ GREEN SL).
 //     Meanwhile every new high above the highest high since the earlier TZ
 //     BUY ENTRY is INVALID TZ BUY ENTRY HH.
 //   TZ BUY reactivation after a TZ BUY SL (after TZ BUY ENTRY) happens once;
@@ -307,6 +310,13 @@ export class Cycle {
   greenSlToday = false;
   /** Lost a race: keeps running in the background, nothing of it is shown. */
   dormant = false;
+  /** DORMANT after TZ BUY ENTRY SL 2 (user-confirmed): a green candle came
+   * while TZ BUY is still active. The cycle keeps running and its events are
+   * shown, but it does not stop a new cycle from starting. A TZ BUY
+   * reactivation (after its first TZ BUY SL) makes it active again. It ends
+   * when a later cycle reaches TZ BUY ENTRY, or by its own rules (TZ BUY SL 2,
+   * TZ GREEN SL, TZ BUY SL of the reactivated TZ BUY). */
+  parked = false;
   constructor(public seq: number, public refHigh: number, public refLow: number) {}
 }
 
@@ -413,6 +423,13 @@ export class DtfBarTheoryEngine {
     // ENTRY for the new one) (user-confirmed). This house first, or on the
     // same day: the new house terminates. The new house first: this house
     // goes dormant (keeps running in the background, nothing shown).
+    // A DORMANT cycle (after TZ BUY ENTRY SL 2) ends when a later cycle
+    // reaches TZ BUY ENTRY (user-confirmed).
+    for (const c of this.cycles) {
+      if (!c.active || !(byCycle.get(c) ?? []).includes("TZ BUY ENTRY")) continue;
+      for (const old of this.cycles) if (old.seq < c.seq && old.active && old.parked) old.active = false;
+    }
+
     const barEntryToday = (c: Cycle) => (byCycle.get(c) ?? []).some(isBarEntryEvent);
     for (const old of this.cycles) {
       if (!old.active || old.dormant || !old.race?.open) continue;
@@ -444,7 +461,7 @@ export class DtfBarTheoryEngine {
     this.dayHidden = this.dayHidden.filter((d) => !silent(d.seq));
 
     // A new house may start when no shown house is live outside an open race.
-    const blocking = this.cycles.some((c) => c.active && !c.dormant && !c.race?.open);
+    const blocking = this.cycles.some((c) => c.active && !c.dormant && !c.parked && !c.race?.open);
     if (!blocking && greenTz(prev, cur)) {
       this.seq += 1;
       const fresh = new Cycle(this.seq, cur.h, cur.l);
@@ -641,6 +658,7 @@ export class DtfBarTheoryEngine {
         tz.entryReactUsed = false;
         tz.entrySl2 = false;
         tz.s1 = new Stage1("TZ BUY", cur.h, cur.l);
+        cyc.parked = false; // active again
         ev.push("TZ BUY");
         return ev;
       }
@@ -781,7 +799,7 @@ export class DtfBarTheoryEngine {
         // After TZ BUY ENTRY SL 2: the next green candle starts a new cycle
         // (this one ends), unless a first TZ BUY SL comes first (user-
         // confirmed; the TZ BUY SL is handled above).
-        if (greenTz(prev, cur)) cyc.active = false;
+        if (greenTz(prev, cur)) cyc.parked = true;
         return ev;
       }
       const r = tz.entrySlRef;
