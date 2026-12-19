@@ -317,6 +317,10 @@ export class DtfBarTheoryEngine {
   dayDoubts: { seq: number; doubt: string }[] = [];
   /** The day's hidden (back-end) events (INVALID BAR SL). */
   dayHidden: TaggedEvent[] = [];
+  /** The day's trade levels: TZ BUY ENTRY with its trigger (the reference
+   * high it broke), and TZ BUY ENTRY SL / BAR SL3 / TZ GREEN SL with the
+   * reference low they broke (used by lib/dtfBarTheoryTrades.ts). */
+  dayLevels: { seq: number; text: string; ref: number; reentry?: boolean }[] = [];
   private seq = 0;
   private cur: Cycle | null = null;
 
@@ -327,6 +331,7 @@ export class DtfBarTheoryEngine {
   processTagged(prev: Day, cur: Day): TaggedEvent[] {
     this.dayDoubts = [];
     this.dayHidden = [];
+    this.dayLevels = [];
     const byCycle = new Map<Cycle, string[]>();
     for (const c of this.cycles) c.greenSlToday = false;
     for (const cyc of this.cycles) {
@@ -392,6 +397,10 @@ export class DtfBarTheoryEngine {
     return ev;
   }
 
+  private level(text: string, ref: number, reentry = false): void {
+    if (this.cur !== null) this.dayLevels.push({ seq: this.cur.seq, text, ref, reentry });
+  }
+
   private hidden(text: string): void {
     if (this.cur !== null) this.dayHidden.push({ seq: this.cur.seq, text });
   }
@@ -428,6 +437,7 @@ export class DtfBarTheoryEngine {
     if (isSl(cur, cyc.refLow)) {
       cyc.active = false;
       cyc.greenSlToday = true;
+      this.level("TZ GREEN SL", cyc.refLow);
       return ["TZ GREEN SL"];
     }
     const low = quietLl(cur, cyc.refLow);
@@ -624,6 +634,7 @@ export class DtfBarTheoryEngine {
 
     // First TZ BUY ENTRY: breakout over TZ BUY's high.
     if (tz.entry === null && breaksRef(prev, cur, s1.refHigh) && openOk(cur)) {
+      this.level(en, s1.refHigh);
       tz.entry = new Tier(cur.h, cur.l);
       tz.entryTop = cur.h;
       s1.refHigh = cur.h;
@@ -649,7 +660,10 @@ export class DtfBarTheoryEngine {
         tz.bareSl = true;
         ev.push("TZ BUY SL");
       } else {
-        if (!tz.entry.sl) ev.push(`${en} SL`);
+        if (!tz.entry.sl) {
+          ev.push(`${en} SL`);
+          this.level(`${en} SL`, tz.entry.refLow);
+        }
         ev.push(`${s1.kind} SL`);
         if (cur.h > tz.entryTop) tz.entryTop = cur.h;
         if (s1.kind === "TZ BUY" && tz.buyReactUsed) {
@@ -688,6 +702,7 @@ export class DtfBarTheoryEngine {
       if (eSl) {
         e.sl = true;
         ev.push(`${en} SL`);
+        this.level(`${en} SL`, e.refLow);
         if (tz.entryReactUsed) {
           // The reactivated TZ BUY ENTRY hit SL: no new TZ BUY ENTRY; the
           // cycle ends and a new cycle may start (user-confirmed).
@@ -725,6 +740,7 @@ export class DtfBarTheoryEngine {
       if (greenTz(prev, cur)) {
         tz.entryReactUsed = true;
         tz.entrySlRef = null;
+        this.level(en, prev.h, true); // re-entry on a green candle: trigger = previous high
         tz.entry = new Tier(cur.h, cur.l);
         if (cur.h > tz.entryTop) tz.entryTop = cur.h;
         tz.redSeek = true;
@@ -828,6 +844,7 @@ export class DtfBarTheoryEngine {
       tz.red = null;
       this.openRace(cyc, "BAR");
       ev.push(`BAR SL3(${hit.label})`);
+      this.level("BAR SL3", hit.sl2!.refLow);
       return true;
     }
     // BAR SL 2: a decisive close below a live BAR SL (no INVALID BAR SL on
