@@ -4,10 +4,13 @@
 //     high for a re-entry on a green candle.
 //   Exit: the first TZ BUY ENTRY SL, BAR SL 3 or TZ GREEN SL of that cycle,
 //     at the reference low it broke - 0.20.
+//   Gap days: if the day opens beyond that level (above the entry level, or
+//     below the exit level), the price is the open + 0.20 for an entry and
+//     the open - 0.20 for an exit.
 // Prices come from DtfBarTheoryEngine.dayLevels; no costs.
 
 import { DtfBarTheoryEngine } from "./dtfBarTheory";
-import { THRESH, type Day, type HistoryRowLike } from "./tzEngineWtf";
+import { THRESH, EPS, type Day, type HistoryRowLike } from "./tzEngineWtf";
 
 export interface DtfBarTheoryTrade {
   /** House (cycle) number. */
@@ -16,10 +19,14 @@ export interface DtfBarTheoryTrade {
   entryPrice: number;
   /** "TZ BUY high" (breakout over TZ BUY) or "re-entry" (green candle). */
   entryKind: string;
+  /** True when the entry day opened above the entry level (price = open + 0.20). */
+  entryGap: boolean;
   /** null while the trade is still open at the last row. */
   exitDate: string | null;
   exitBy: string | null;
   exitPrice: number | null;
+  /** True when the exit day opened below the exit level (price = open - 0.20). */
+  exitGap: boolean;
   /** Profit / loss in percent (null while open). */
   pct: number | null;
 }
@@ -40,14 +47,18 @@ export function computeDtfBarTheoryTrades(rows: HistoryRowLike[]): DtfBarTheoryT
     for (const lv of engine.dayLevels) {
       if (lv.text === "TZ BUY ENTRY" && !open.has(lv.seq)) {
         const reentry = lv.reentry === true;
+        const level = lv.ref + THRESH;
+        const entryGap = day.o > level + EPS;
         const t: DtfBarTheoryTrade = {
           cycle: lv.seq,
           entryDate: day.date,
-          entryPrice: lv.ref + THRESH,
+          entryPrice: entryGap ? day.o + THRESH : level,
           entryKind: reentry ? "re-entry" : "TZ BUY high",
+          entryGap,
           exitDate: null,
           exitBy: null,
           exitPrice: null,
+          exitGap: false,
           pct: null,
         };
         open.set(lv.seq, t);
@@ -57,7 +68,9 @@ export function computeDtfBarTheoryTrades(rows: HistoryRowLike[]): DtfBarTheoryT
         open.delete(lv.seq);
         t.exitDate = day.date;
         t.exitBy = lv.text;
-        t.exitPrice = lv.ref - THRESH;
+        const level = lv.ref - THRESH;
+        t.exitGap = day.o < level - EPS;
+        t.exitPrice = t.exitGap ? day.o - THRESH : level;
         t.pct = (t.exitPrice / t.entryPrice - 1) * 100;
       }
     }
