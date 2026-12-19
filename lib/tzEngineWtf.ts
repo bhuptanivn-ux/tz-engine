@@ -1925,6 +1925,14 @@ export class TZEngine {
     const ev: string[] = [];
     const label = branchLabel(pc.id);
     const red1 = buy.red1 as Red1;
+    // Per the user's own rule: once BAR SL 2 -> SAR -> SAR 2 has halted
+    // this cycle, nothing of its BAR family progresses any more -- a RED1
+    // that was already open (e.g. the BAR SL2 week's own RED1) must not go
+    // on to confirm RED2 after the halt (DIXON A, SAR 2 30/12/2025).
+    if (this.cycleHaltedByBarSl2Race(label, cur.date, pc.bornDate)) {
+      red1.active = false;
+      return ev;
+    }
     if (cur.h >= red1.refHigh && cur.h - red1.refHigh >= THRESH - EPS && cur.c >= red1.refHigh) {
       ev.push(`INVALID RED1(${label})`);
       this.hiddenEventLog.push({ letter: label, label: null, date: cur.date, event: "INVALID RED1" });
@@ -2767,7 +2775,13 @@ export class TZEngine {
     const newestIsDead =
       literalNewest === null ||
       (literalNewest.bar2 === null && literalNewest.sl !== null && !literalNewest.sl.sl2);
-    const freshBarReady = newestIsDead || buy.barPending;
+    // Per the user's own rule (DIXON A.7, BAR SL2 16/06/2025): after a BAR
+    // SL2 whose own SAR -> SAR 2 has NOT confirmed (no SAR below it, or only
+    // SAR followed by INVALID SAR), the next green is a BAR straight away,
+    // without a fresh RED1 -> RED2. Once that SAR 2 confirms, the cycle is
+    // halted instead (barFamilyAllowed below already blocks it).
+    const sl2DoorOpen = literalNewest !== null && literalNewest.sl !== null && literalNewest.sl.sl2;
+    const freshBarReady = newestIsDead || buy.barPending || sl2DoorOpen;
     // Per the user's own rule: this fresh BAR lineage formation is not
     // applicable at all while PRIME TREND is not currently active --
     // see barTheoryAllowed's own doc comment.
