@@ -732,9 +732,11 @@ export class DtfBarTheoryEngine {
       ev = ev.filter((x) => x !== "TZ BUY ENTRY HH" && x !== "REAR ENTRY HH");
     }
     ev.push(...bar);
-    // No RED1 / RED2 on a TZ BUY ENTRY SL day (user-confirmed; BAR ENTRY SL
-    // days are not covered).
-    if (!ev.includes("TZ BUY ENTRY SL")) ev.push(...this.evalRedGate(tz, prev, cur));
+    // The RED gate runs only while TZ BUY ENTRY is active (user-confirmed):
+    // not on a TZ BUY ENTRY SL day, and not while TZ BUY ENTRY is SL'd or
+    // absent; a RED1 in progress is dropped then.
+    if (tz.entry !== null && !tz.entry.sl) ev.push(...this.evalRedGate(tz, prev, cur));
+    else tz.red = null;
     return ev;
   }
 
