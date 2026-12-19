@@ -17,7 +17,7 @@
 | 05/01/18 |  |  | SAR(B) |
 | 18/01/18 |  |  | BAR1(B.2) |
 | 15/02/18 |  |  | BAR SL(B.2), BAR ENTRY SL(B.1) |
-| 19/02/18 |  |  | BAR SL(B.1) |
+| 19/02/18 |  |  | BAR SL(B.1), TZ BUY ENTRY EXIT(B) |
 | 21/02/18 |  |  | BAR1(B.2) |
 | 22/02/18 |  |  | BAR ENTRY(B.2) |
 | 07/03/18 |  |  | RED1(B) |
@@ -32,7 +32,7 @@
 | 03/05/18 |  |  | BAR SL(B.4) |
 | 04/05/18 |  |  | BAR1(B.4) |
 | 23/05/18 |  |  | BAR SL(B.4) |
-| 31/05/18 |  |  | BAR ENTRY SL(B.3), BAR SL(B.3) |
+| 31/05/18 |  |  | BAR ENTRY SL(B.3), BAR SL(B.3), BAR EXIT(B) |
 | 15/06/18 |  |  | BAR SL2(B.3) |
 | 18/06/18 |  |  | BAR SL3(B.3) |
 | 29/06/18 | TZ GREEN(C) |  |  |
@@ -83,7 +83,7 @@
 | 08/07/19 |  |  | RED2(G) |
 | 10/07/19 |  |  | BAR1(G.3) |
 | 11/07/19 |  |  | BAR ENTRY(G.3) |
-| 12/07/19 |  |  | BAR ENTRY SL(G.3), BAR SL(G.3), RED1(G) |
+| 12/07/19 |  |  | BAR ENTRY SL(G.3), BAR SL(G.3), TZ BUY ENTRY EXIT(G), RED1(G) |
 | 15/07/19 |  |  | BAR SL2(G.3), RED2(G) |
 | 29/07/19 |  |  | SAR(G), BAR SL3(G.3) |
 | 09/08/19 | TZ GREEN(H) |  |  |
@@ -148,7 +148,7 @@
 | 28/09/20 |  |  | BAR ENTRY(H.7) |
 | 30/09/20 |  |  | BAR ENTRY SL(H.7) |
 | 06/10/20 |  |  | RED1(H) |
-| 08/10/20 |  |  | BAR SL(H.7), RED2(H) |
+| 08/10/20 |  |  | BAR SL(H.7), TZ BUY ENTRY EXIT(H), RED2(H) |
 | 13/10/20 |  |  | BAR1(H.8) |
 | 14/10/20 |  |  | BAR ENTRY(H.8) |
 | 15/10/20 |  |  | BAR ENTRY SL(H.8), RED1(H) |
@@ -181,7 +181,7 @@
 | 18/03/21 |  |  | BAR ENTRY(H.11), INVALID RED1(H) |
 | 22/03/21 |  |  | BAR ENTRY SL(H.11), RED1(H) |
 | 23/03/21 |  |  | RED2(H) |
-| 24/03/21 |  |  | SAR(H), BAR SL(H.11) |
+| 24/03/21 |  |  | SAR(H), BAR SL(H.11), BAR EXIT(H) |
 | 25/03/21 |  |  | BAR SL2(H.11) |
 | 07/04/21 |  |  | BAR1(H.12) |
 | 08/04/21 |  |  | BAR ENTRY(H.12) |
@@ -202,7 +202,7 @@
 | 02/08/21 |  |  | BAR1(H.15) |
 | 03/08/21 |  |  | BAR SL(H.15) |
 | 23/08/21 |  |  | BAR ENTRY SL(H.14) |
-| 24/08/21 |  |  | BAR SL(H.14) |
+| 24/08/21 |  |  | BAR SL(H.14), BAR EXIT(H) |
 | 26/08/21 |  |  | BAR1(H.15) |
 | 02/09/21 |  |  | BAR ENTRY(H.15) |
 | 21/09/21 |  |  | BAR ENTRY SL(H.15), RED1(H) |
@@ -222,7 +222,7 @@
 | 17/12/21 |  |  | RED2(H) |
 | 20/12/21 |  |  | SAR(H), BAR ENTRY SL(H.17) |
 | 21/12/21 |  |  | BAR1(H.18) |
-| 21/01/22 |  |  | BAR SL(H.18), BAR SL(H.17) |
+| 21/01/22 |  |  | BAR SL(H.18), BAR EXIT(H), BAR SL(H.17) |
 | 24/01/22 |  |  | BAR SL2(H.17) |
 | 25/01/22 |  |  | BAR SL3(H.17) |
 | 02/02/22 | TZ GREEN(I) |  |  |
@@ -285,7 +285,7 @@
 | 29/11/22 |  |  | BAR SL(P.2) |
 | 01/12/22 |  |  | BAR1(P.2) |
 | 08/12/22 |  |  | BAR SL(P.2), BAR ENTRY SL(P.1) |
-| 09/12/22 |  |  | BAR SL(P.1) |
+| 09/12/22 |  |  | BAR SL(P.1), TZ BUY ENTRY EXIT(P) |
 | 12/12/22 |  |  | BAR SL2(P.1) |
 | 14/12/22 |  |  | BAR1(P.2) |
 | 16/12/22 |  |  | BAR SL(P.2) |
@@ -330,7 +330,7 @@
 | 10/10/23 |  |  | BAR1(R.4) |
 | 11/10/23 |  |  | BAR ENTRY(R.4) |
 | 26/10/23 |  |  | RED1(R) |
-| 30/10/23 |  |  | BAR ENTRY SL(R.4), BAR SL(R.4), RED2(R) |
+| 30/10/23 |  |  | BAR ENTRY SL(R.4), BAR SL(R.4), TZ BUY ENTRY EXIT(R), RED2(R) |
 | 02/11/23 |  |  | BAR1(R.5) |
 | 01/12/23 |  |  | BAR ENTRY(R.5) |
 | 13/12/23 |  |  | RED1(R) |
@@ -344,7 +344,7 @@
 | 02/03/24 |  |  | BAR ENTRY(R.7) |
 | 11/03/24 |  |  | RED1(R) |
 | 12/03/24 |  |  | BAR ENTRY SL(R.7), RED2(R) |
-| 13/03/24 |  |  | SAR(R), BAR SL(R.7) |
+| 13/03/24 |  |  | SAR(R), BAR SL(R.7), BAR EXIT(R) |
 | 15/03/24 |  |  | BAR1(R.8) |
 | 18/03/24 |  |  | BAR ENTRY(R.8) |
 | 04/04/24 |  |  | RED1(R) |
@@ -394,7 +394,7 @@
 | 02/01/25 |  |  | BAR1(R.16) |
 | 03/01/25 |  |  | BAR ENTRY(R.16) |
 | 06/01/25 |  |  | BAR ENTRY SL(R.16) |
-| 08/01/25 |  |  | BAR SL(R.16), RED1(R) |
+| 08/01/25 |  |  | BAR SL(R.16), BAR EXIT(R), RED1(R) |
 | 09/01/25 |  |  | BAR SL2(R.16), RED2(R) |
 | 13/01/25 |  |  | SAR(R), BAR SL3(R.16) |
 | 15/01/25 | TZ GREEN(S) |  |  |
@@ -475,7 +475,7 @@
 | 30/04/26 |  |  | BAR ENTRY SL(AG.1), RED1(AG) |
 | 04/05/26 |  |  | BAR ENTRY(AG.1), INVALID RED1(AG) |
 | 07/05/26 |  |  | BAR ENTRY SL(AG.1), RED1(AG) |
-| 08/05/26 |  |  | BAR SL(AG.1), RED2(AG) |
+| 08/05/26 |  |  | BAR SL(AG.1), TZ BUY ENTRY EXIT(AG), RED2(AG) |
 | 12/05/26 |  | TZ BUY ENTRY SL(AG) | SAR(AG) |
 | 13/05/26 |  | TZ BUY ENTRY(AG) |  |
 | 18/05/26 |  |  | RED1(AG) |
@@ -505,6 +505,6 @@
 | 01/09/26 |  |  | RED2(AG) |
 | 04/09/26 |  |  | SAR(AG) |
 | 09/09/26 |  |  | BAR ENTRY SL(AG.4) |
-| 10/09/26 |  |  | BAR SL(AG.4) |
+| 10/09/26 |  |  | BAR SL(AG.4), TZ BUY ENTRY EXIT(AG) |
 | 17/09/26 |  |  | BAR1(AG.5) |
 | 18/09/26 |  |  | BAR SL(AG.5) |

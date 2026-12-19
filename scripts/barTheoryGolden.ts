@@ -3,7 +3,8 @@
 //   dtf-*    DTF BAR THEORY (default engine)
 //   barsl-*  BAR SL THEORY (engine option rearAfterBarSl, trades exitAtBarSl)
 //   *-events.md       the event table as shared (| Date | Cycle | TZ BUY | BAR |,
-//                     HH / LL and hidden events not shown)
+//                     HH / LL and hidden events not shown; barsl-* also shows
+//                     the trade exit next to a BAR SL that closes a trade)
 //   *-events-full.md  every event of every day, HH / LL and hidden included
 //   *-trades.md       the trade report and compounded return
 //
@@ -55,7 +56,27 @@ const label = (seq: number, text: string) => {
   return m ? `${m[1]}(${letter(seq)}.${m[2]})` : `${text}(${letter(seq)})`;
 };
 
-function events(days: Day[], rearAfterBarSl: boolean): { table: string; full: string } {
+// BAR SL THEORY (user): the trade exit is shown next to the BAR SL that
+// closes it -- TZ BUY ENTRY EXIT (trade entered at TZ BUY ENTRY, re-entries
+// included), BAR EXIT (entered at BAR ENTRY) or REAR EXIT (entered at REAR
+// ENTRY). Display only: events and trades are unchanged.
+const BAR_SL_EXITS = new Set(["BAR SL", "BAR SL2", "BAR SL3"]);
+
+function exitLabels(rows: HistoryRowLike[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const t of computeDtfBarTheoryTrades(rows, { exitAtBarSl: true })) {
+    if (t.exitDate === null || t.exitBy === null || !BAR_SL_EXITS.has(t.exitBy)) continue;
+    const kind = t.entryKind.startsWith("BAR ENTRY")
+      ? "BAR EXIT"
+      : t.entryKind.startsWith("REAR ENTRY")
+        ? "REAR EXIT"
+        : "TZ BUY ENTRY EXIT";
+    out.set(`${t.exitDate}|${t.cycle}|${t.exitBy}`, kind);
+  }
+  return out;
+}
+
+function events(days: Day[], rearAfterBarSl: boolean, exits = new Map<string, string>()): { table: string; full: string } {
   const e = new DtfBarTheoryEngine({ rearAfterBarSl });
   const table = ["| Date | Cycle | TZ BUY | BAR |", "|---|---|---|---|"];
   const full = ["| Date | Events | Hidden |", "|---|---|---|"];
@@ -77,6 +98,12 @@ function events(days: Day[], rearAfterBarSl: boolean): { table: string; full: st
       else if (/^(TZ BUY|INVALID TZ BUY|REAR A|REAR ENTRY$)/.test(x.text)) k = 1;
       else if (/^(RED|INVALID RED)/.test(x.text)) k = hadTz.has(x.seq) ? 2 : 0;
       cols[k].push(label(x.seq, x.text));
+      const key = `${days[i].date}|${x.seq}|${x.text.replace(/\(\d+\)$/, "")}`;
+      const exit = exits.get(key);
+      if (exit !== undefined) {
+        cols[k].push(`${exit}(${letter(x.seq)})`);
+        exits.delete(key); // once, next to the first matching BAR SL
+      }
     }
     table.push(`| ${fmt(days[i].date)} | ${cols.map((c) => c.join(", ")).join(" | ")} |`);
   }
@@ -126,7 +153,7 @@ for (const stock of readdirSync(ROOT).sort()) {
     ["dtf", false],
     ["barsl", true],
   ] as const) {
-    const ev = events(days, alt);
+    const ev = events(days, alt, alt ? exitLabels(rows) : undefined);
     outputs[`${name}-events.md`] = ev.table;
     outputs[`${name}-events-full.md`] = ev.full;
     outputs[`${name}-trades.md`] = trades(rows, alt);
