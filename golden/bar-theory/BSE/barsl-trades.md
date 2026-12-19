@@ -21,7 +21,7 @@
 | 19 | AO | 23/04/24 | 957.63 gap | TZ BUY high | 29/04/24 | TZ BUY ENTRY SL | 909.28 gap | -5.05% |
 | 20 | AU | 05/09/24 | 950.20 | TZ BUY high | 28/01/25 | BAR SL | 1733.82 | +82.47% |
 | 21 | AU | 04/02/25 | 1823.35 | BAR ENTRY | 11/02/25 | BAR SL | 1750.13 | -4.02% |
-| 22 | AU | 20/02/25 | 1895.87 gap | REAR ENTRY | 28/02/25 | BAR SL | 1656.80 | -12.61% |
+| 22 | AU | 20/02/25 | 1895.87 gap | REAR ENTRY | 25/02/25 | REAR ENTRY SL | 1861.80 | -1.80% |
 | 23 | AV | 11/04/25 | 1899.33 gap | TZ BUY high | 26/08/25 | BAR SL | 2281.80 | +20.14% |
 | 24 | AZ | 12/11/25 | 2770.20 gap | TZ BUY high | 03/12/25 | BAR SL | 2828.60 | +2.11% |
 | 25 | BC | 28/01/26 | 2774.80 | TZ BUY high | 01/02/26 | TZ GREEN SL | 2594.80 | -6.49% |
@@ -29,4 +29,4 @@
 | 27 | BE | 25/03/26 | 2840.20 gap | TZ BUY high | 27/03/26 | TZ BUY ENTRY SL | 2814.20 | -0.92% |
 | 28 | BE | 06/04/26 | 2900.10 | TZ BUY high | 24/06/26 | BAR SL | 3906.70 | +34.71% |
 
-Trades 28, wins 9, losses 19, compounded +3521.12%
+Trades 28, wins 9, losses 19, compounded +3969.17%

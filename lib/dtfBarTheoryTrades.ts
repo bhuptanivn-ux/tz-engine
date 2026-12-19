@@ -10,8 +10,9 @@
 // Prices come from DtfBarTheoryEngine.dayLevels; no costs.
 //
 // Analysis `exitAtBarSl` (user): the engine runs with rearAfterBarSl. Once BAR
-//   -> BAR ENTRY has confirmed, the trade exits at BAR SL (also BAR SL2 /
-//   REAR SL, and as before TZ BUY ENTRY SL / BAR SL3 / TZ GREEN SL). With no
+//   -> BAR ENTRY has confirmed, the trade exits at BAR SL (also BAR SL2, and as
+//   before TZ BUY ENTRY SL / BAR SL3 / TZ GREEN SL). A trade entered at REAR
+//   ENTRY exits at REAR ENTRY SL (REAR SL if it comes first). With no
 //   trade open, the next REAR ENTRY or BAR ENTRY re-enters (REAR's / BAR1's
 //   high + 0.20; previous high + 0.20 for a REAR ENTRY re-entry).
 
@@ -42,7 +43,7 @@ export interface DtfBarTheoryTrade {
 }
 
 const EXITS = new Set(["TZ BUY ENTRY SL", "BAR SL3", "TZ GREEN SL"]);
-const EXITS_BAR_SL = new Set([...EXITS, "BAR SL", "BAR SL2", "REAR SL"]);
+const EXITS_BAR_SL = new Set([...EXITS, "BAR SL", "BAR SL2", "REAR ENTRY SL", "REAR SL"]);
 const ENTRIES_BAR_SL = new Set(["TZ BUY ENTRY", "REAR ENTRY", "BAR ENTRY"]);
 
 export function computeDtfBarTheoryTrades(rows: HistoryRowLike[], opts: DtfBarTheoryTradeOptions = {}): DtfBarTheoryTrade[] {

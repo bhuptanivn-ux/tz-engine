@@ -121,6 +121,8 @@
 | 23/09/19 |  | TZ BUY ENTRY SL2(T) |  |
 | 26/09/19 | TZ GREEN(U) |  |  |
 | 30/09/19 | TZ GREEN SL(U) |  |  |
+| 10/10/19 |  | TZ BUY SL(T) |  |
+| 15/10/19 |  | TZ BUY SL2(T) |  |
 | 17/10/19 | TZ GREEN(V) |  |  |
 | 05/11/19 | RED1(V) |  |  |
 | 11/11/19 | RED2(V) |  |  |
@@ -455,7 +457,7 @@
 | 24/02/25 |  |  | RED1(AU) |
 | 25/02/25 |  |  | REAR ENTRY SL(AU.6), RED2(AU) |
 | 27/02/25 |  |  | SAR(AU) |
-| 28/02/25 |  |  | BAR SL(AU.6), REAR EXIT(AU) |
+| 28/02/25 |  |  | REAR SL(AU.6), BAR SL(AU.6) |
 | 03/03/25 |  |  | BAR SL2(AU.6) |
 | 10/03/25 |  |  | BAR SL3(AU.6) |
 | 12/03/25 | TZ GREEN(AV) |  |  |
