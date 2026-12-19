@@ -369,7 +369,8 @@ export class DtfBarTheoryEngine {
    * reference low they broke (used by lib/dtfBarTheoryTrades.ts). */
   dayLevels: { seq: number; text: string; ref: number; reentry?: boolean }[] = [];
   // Levels also recorded: BAR ENTRY / BAR 2 (BAR1's high), REAR ENTRY (REAR's
-  // high, or the previous high for a re-entry), BAR SL, BAR SL2, REAR SL.
+  // high, or the previous high for a re-entry), BAR SL, BAR SL2, REAR ENTRY SL,
+  // REAR SL.
   private seq = 0;
   private cur: Cycle | null = null;
   private readonly rearAfterBarSl: boolean;
@@ -857,6 +858,20 @@ export class DtfBarTheoryEngine {
 
   private evalBarLineages(cyc: Cycle, tz: TzLevel, prev: Day, cur: Day): string[] {
     const ev: string[] = [];
+    // rearAfterBarSl: REAR SL is checked before the BAR SL levels, so a day
+    // with both shows REAR SL too (REAR's low is the higher level).
+    if (this.rearAfterBarSl && tz.rearC !== null && isSl(cur, tz.rearC.rear.refLow)) {
+      const r = tz.rearC;
+      if (r.entry !== null && !r.entry.sl) {
+        ev.push(`REAR ENTRY SL(${r.label})`);
+        this.level("REAR ENTRY SL", r.entry.refLow);
+      }
+      ev.push(`REAR SL(${r.label})`);
+      this.level("REAR SL", r.rear.refLow);
+      tz.rearC = null;
+      tz.slPending = true;
+      tz.slLabel = r.label;
+    }
     if (this.evalBarSlLevels(cyc, tz, cur, ev)) return ev;
     if (this.rearAfterBarSl) {
       if (this.evalRearAfterSl(tz, prev, cur, ev)) return ev;
@@ -925,7 +940,10 @@ export class DtfBarTheoryEngine {
     if (slNow) {
       // REAR SL (bare, or after REAR ENTRY): REAR again on the next green
       // candle (or BAR, once RED1 -> RED2 has completed).
-      if (r.entry !== null && !r.entry.sl) ev.push(`REAR ENTRY SL(${L})`);
+      if (r.entry !== null && !r.entry.sl) {
+        ev.push(`REAR ENTRY SL(${L})`);
+        this.level("REAR ENTRY SL", r.entry.refLow);
+      }
       ev.push(`REAR SL(${L})`);
       this.level("REAR SL", rr.refLow);
       tz.rearC = null;
@@ -958,6 +976,7 @@ export class DtfBarTheoryEngine {
       if (eSl) {
         e.sl = true;
         ev.push(`REAR ENTRY SL(${L})`);
+        this.level("REAR ENTRY SL", e.refLow);
       }
       return false;
     }
