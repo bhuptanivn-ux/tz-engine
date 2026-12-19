@@ -8,8 +8,18 @@
 //     below the exit level), the price is the open + 0.20 for an entry and
 //     the open - 0.20 for an exit.
 // Prices come from DtfBarTheoryEngine.dayLevels; no costs.
+//
+// Analysis `exitAtBarSl` (user): the engine runs with rearAfterBarSl. Once BAR
+//   -> BAR ENTRY has confirmed, the trade exits at BAR SL (also BAR SL2 /
+//   REAR SL, and as before TZ BUY ENTRY SL / BAR SL3 / TZ GREEN SL). With no
+//   trade open, the next REAR ENTRY or BAR ENTRY re-enters (REAR's / BAR1's
+//   high + 0.20; previous high + 0.20 for a REAR ENTRY re-entry).
 
 import { DtfBarTheoryEngine } from "./dtfBarTheory";
+
+export interface DtfBarTheoryTradeOptions {
+  exitAtBarSl?: boolean;
+}
 import { THRESH, EPS, type Day, type HistoryRowLike } from "./tzEngineWtf";
 
 export interface DtfBarTheoryTrade {
@@ -32,12 +42,17 @@ export interface DtfBarTheoryTrade {
 }
 
 const EXITS = new Set(["TZ BUY ENTRY SL", "BAR SL3", "TZ GREEN SL"]);
+const EXITS_BAR_SL = new Set([...EXITS, "BAR SL", "BAR SL2", "REAR SL"]);
+const ENTRIES_BAR_SL = new Set(["TZ BUY ENTRY", "REAR ENTRY", "BAR ENTRY"]);
 
-export function computeDtfBarTheoryTrades(rows: HistoryRowLike[]): DtfBarTheoryTrade[] {
+export function computeDtfBarTheoryTrades(rows: HistoryRowLike[], opts: DtfBarTheoryTradeOptions = {}): DtfBarTheoryTrade[] {
+  const alt = opts.exitAtBarSl === true;
+  const entries = alt ? ENTRIES_BAR_SL : new Set(["TZ BUY ENTRY"]);
+  const exits = alt ? EXITS_BAR_SL : EXITS;
   const days: Day[] = rows
     .filter((r) => r.open !== null && r.high !== null && r.low !== null && r.close !== null)
     .map((r) => ({ date: r.date, o: r.open as number, h: r.high as number, l: r.low as number, c: r.close as number }));
-  const engine = new DtfBarTheoryEngine();
+  const engine = new DtfBarTheoryEngine({ rearAfterBarSl: alt });
   const open = new Map<number, DtfBarTheoryTrade>();
   const trades: DtfBarTheoryTrade[] = [];
   for (let i = 1; i < days.length; i++) {
@@ -45,7 +60,7 @@ export function computeDtfBarTheoryTrades(rows: HistoryRowLike[]): DtfBarTheoryT
     const day = days[i];
     engine.processTagged(prev, day);
     for (const lv of engine.dayLevels) {
-      if (lv.text === "TZ BUY ENTRY" && !open.has(lv.seq)) {
+      if (entries.has(lv.text) && !open.has(lv.seq)) {
         const reentry = lv.reentry === true;
         const level = lv.ref + THRESH;
         const entryGap = day.o > level + EPS;
@@ -53,7 +68,7 @@ export function computeDtfBarTheoryTrades(rows: HistoryRowLike[]): DtfBarTheoryT
           cycle: lv.seq,
           entryDate: day.date,
           entryPrice: entryGap ? day.o + THRESH : level,
-          entryKind: reentry ? "re-entry" : "TZ BUY high",
+          entryKind: lv.text !== "TZ BUY ENTRY" ? lv.text + (reentry ? " re-entry" : "") : reentry ? "re-entry" : "TZ BUY high",
           entryGap,
           exitDate: null,
           exitBy: null,
@@ -63,7 +78,7 @@ export function computeDtfBarTheoryTrades(rows: HistoryRowLike[]): DtfBarTheoryT
         };
         open.set(lv.seq, t);
         trades.push(t);
-      } else if (EXITS.has(lv.text) && open.has(lv.seq)) {
+      } else if (exits.has(lv.text) && open.has(lv.seq)) {
         const t = open.get(lv.seq)!;
         open.delete(lv.seq);
         t.exitDate = day.date;

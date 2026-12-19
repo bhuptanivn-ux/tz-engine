@@ -255,6 +255,11 @@ export class TzLevel {
    * it). SAR is a decisive close below it, until the new BAR -> BAR ENTRY
    * confirms (user-confirmed). */
   sarRef: number | null = null;
+  /** rearAfterBarSl: the next green candle after BAR SL / BAR SL 2 decides
+   * REAR (RED2 not done) or BAR (RED2 done); `slLabel` labels that REAR. */
+  slPending = false;
+  slLabel = "";
+  rearC: RearAfterSl | null = null;
   constructor(refHigh: number, refLow: number) {
     this.s1 = new Stage1("TZ BUY", refHigh, refLow);
   }
@@ -267,6 +272,8 @@ export class TzLevel {
     this.barEntryEver = false;
     this.barSlLevels = [];
     this.red2SinceEntry = false;
+    this.slPending = false;
+    this.rearC = null;
   }
 
   /** BAR is not considered while TZ BUY ENTRY is not active. */
@@ -276,6 +283,8 @@ export class TzLevel {
     this.barEntryEver = false;
     this.barSlLevels = [];
     this.red2SinceEntry = false;
+    this.slPending = false;
+    this.rearC = null;
   }
 }
 
@@ -311,6 +320,34 @@ export interface TaggedEvent {
 // Engine
 // ---------------------------------------------------------------------
 
+/** Analysis options (the default engine uses none). */
+export interface DtfBarTheoryOptions {
+  /** REAR after BAR SL (user analysis): after a BAR SL (after BAR -> BAR
+   * ENTRY), a reactivated BAR SL or BAR SL 2, the next green candle is REAR
+   * if RED1 -> RED2 has not completed since the last BAR ENTRY (on or before
+   * the SL day, or after it before that green candle), else BAR as usual.
+   *   REAR ENTRY: breakout over REAR's running high. The RED gate keeps
+   *     running (REAR ENTRY does not reset it); once RED2 completes, the next
+   *     green candle is BAR -> BAR ENTRY.
+   *   Bare REAR SL (below REAR's low): REAR again on the next green candle.
+   *   After REAR ENTRY the SL is still REAR's low (REAR SL); REAR ENTRY SL
+   *     (below REAR ENTRY's low) alone: REAR ENTRY again on the next green
+   *     candle.
+   *   BAR SL levels keep running as usual (INVALID BAR SL, reactivated BAR SL,
+   *     BAR SL 2, BAR SL 3); each BAR SL / BAR SL 2 drops the REAR and the
+   *     next green candle is REAR again (or BAR after RED2).
+   *   Assumed: after RED2, a REAR without REAR ENTRY is dropped, and a REAR
+   *     with REAR ENTRY makes no REAR ENTRY re-entry; it stays live for REAR SL
+   *     until the new BAR -> BAR ENTRY. */
+  rearAfterBarSl?: boolean;
+}
+
+/** The REAR after BAR SL (DtfBarTheoryOptions.rearAfterBarSl). */
+export class RearAfterSl {
+  entry: Tier | null = null;
+  constructor(public label: string, public rear: Tier) {}
+}
+
 export class DtfBarTheoryEngine {
   cycles: Cycle[] = [];
   /** Defaults the day's events relied on (keyed by house seq). */
@@ -321,8 +358,28 @@ export class DtfBarTheoryEngine {
    * high it broke), and TZ BUY ENTRY SL / BAR SL3 / TZ GREEN SL with the
    * reference low they broke (used by lib/dtfBarTheoryTrades.ts). */
   dayLevels: { seq: number; text: string; ref: number; reentry?: boolean }[] = [];
+  // Levels also recorded: BAR ENTRY / BAR 2 (BAR1's high), REAR ENTRY (REAR's
+  // high, or the previous high for a re-entry), BAR SL, BAR SL2, REAR SL.
   private seq = 0;
   private cur: Cycle | null = null;
+  private readonly rearAfterBarSl: boolean;
+
+  constructor(opts: DtfBarTheoryOptions = {}) {
+    this.rearAfterBarSl = opts.rearAfterBarSl === true;
+  }
+
+  /** After a BAR SL / BAR SL 2: BAR on the next green candle, or (with
+   * rearAfterBarSl) that candle decides REAR or BAR. */
+  private afterBarSl(tz: TzLevel, label: string): void {
+    if (this.rearAfterBarSl) {
+      tz.barPending = false;
+      tz.slPending = true;
+      tz.slLabel = label;
+      tz.rearC = null;
+    } else {
+      tz.barPending = true;
+    }
+  }
 
   process(prev: Day, cur: Day): string[] {
     return this.processTagged(prev, cur).map((e) => e.text);
@@ -783,6 +840,19 @@ export class DtfBarTheoryEngine {
   private evalBarLineages(cyc: Cycle, tz: TzLevel, prev: Day, cur: Day): string[] {
     const ev: string[] = [];
     if (this.evalBarSlLevels(cyc, tz, cur, ev)) return ev;
+    if (this.rearAfterBarSl) {
+      if (this.evalRearAfterSl(tz, prev, cur, ev)) return ev;
+      if (tz.slPending && greenTz(prev, cur)) {
+        tz.slPending = false;
+        if (tz.red2SinceEntry || tz.barPending) {
+          tz.barPending = true; // RED1 -> RED2 done: BAR, as usual
+        } else {
+          tz.rearC = new RearAfterSl(tz.slLabel, new Tier(cur.h, cur.l));
+          ev.push(`REAR(${tz.slLabel})`);
+          return ev;
+        }
+      }
+    }
     // RED2 arms BAR1. After BAR SL 2 the house only
     // moves via REAR -> BAR ENTRY: no new BAR1.
     const inSl2 = tz.barLineages.some((l) => l.sl2 || l.barSlLive);
@@ -803,6 +873,7 @@ export class DtfBarTheoryEngine {
       if (stop) break;
     }
     if (ev.slice(start).some(isBarEntryEvent)) {
+      tz.rearC = null; // the new BAR -> BAR ENTRY ends the REAR
       this.markBarEntry(tz);
       // BAR -> BAR ENTRY after BAR SL 2 (no BAR SL 3), with RED1 -> RED2
       // completed since the previous BAR ENTRY: a new BAR cycle. BAR SL 3 can
@@ -812,6 +883,75 @@ export class DtfBarTheoryEngine {
       tz.red2SinceEntry = false;
     }
     return ev;
+  }
+
+  /** rearAfterBarSl: the REAR after BAR SL. Returns true when today's green
+   * candle was used (REAR ENTRY). */
+  private evalRearAfterSl(tz: TzLevel, prev: Day, cur: Day, ev: string[]): boolean {
+    const r = tz.rearC;
+    if (r === null) return false;
+    const L = r.label;
+    const red2Done = tz.barPending || tz.barLineages.length > 0;
+    if (r.entry === null && red2Done) {
+      tz.rearC = null; // RED2 completed before REAR ENTRY: BAR -> BAR ENTRY now
+      return false;
+    }
+    const rr = r.rear;
+    const slNow = isSl(cur, rr.refLow);
+    if (r.entry === null && !slNow && breaksRef(prev, cur, rr.refHigh) && openOk(cur)) {
+      this.level("REAR ENTRY", rr.refHigh);
+      r.entry = new Tier(cur.h, cur.l);
+      ev.push(`REAR ENTRY(${L})`);
+      return true;
+    }
+    if (slNow) {
+      // REAR SL (bare, or after REAR ENTRY): REAR again on the next green
+      // candle (or BAR, once RED1 -> RED2 has completed).
+      if (r.entry !== null && !r.entry.sl) ev.push(`REAR ENTRY SL(${L})`);
+      ev.push(`REAR SL(${L})`);
+      this.level("REAR SL", rr.refLow);
+      tz.rearC = null;
+      tz.slPending = true;
+      tz.slLabel = L;
+      return false;
+    }
+    if (r.entry === null && cur.h > rr.refHigh) {
+      rr.refHigh = cur.h;
+      ev.push(`REAR HH(${L})`);
+    }
+    const l = quietLl(cur, rr.refLow);
+    if (l !== null) {
+      rr.refLow = l;
+      ev.push(`REAR LL(${L})`);
+    }
+    const e = r.entry;
+    if (e === null) return false;
+    if (!e.sl) {
+      const eSl = isSl(cur, e.refLow);
+      if (cur.h > e.refHigh) {
+        e.refHigh = cur.h;
+        if (!eSl) ev.push(`REAR ENTRY HH(${L})`);
+      }
+      const le = quietLl(cur, e.refLow);
+      if (le !== null) {
+        e.refLow = le;
+        ev.push(`REAR ENTRY LL(${L})`);
+      }
+      if (eSl) {
+        e.sl = true;
+        ev.push(`REAR ENTRY SL(${L})`);
+      }
+      return false;
+    }
+    // REAR ENTRY SL, REAR still live: REAR ENTRY again on the next green
+    // candle (not once RED2 has armed BAR).
+    if (!red2Done && greenTz(prev, cur)) {
+      this.level("REAR ENTRY", prev.h, true);
+      r.entry = new Tier(cur.h, cur.l);
+      ev.push(`REAR ENTRY(${L})`);
+      return true;
+    }
+    return false;
   }
 
   /** A newer BAR -> BAR ENTRY confirmed: a level that also
@@ -840,6 +980,8 @@ export class DtfBarTheoryEngine {
       tz.barLineages = [lin];
       tz.barSlLevels = [];
       tz.barPending = false;
+      tz.slPending = false;
+      tz.rearC = null;
       tz.redSeek = false;
       tz.red = null;
       this.openRace(cyc, "BAR");
@@ -857,8 +999,9 @@ export class DtfBarTheoryEngine {
       s2.sl2 = new Tier(cur.h, cur.l);
       sl2Today = s2;
       tz.barLineages = [];
-      tz.barPending = true;
+      this.afterBarSl(tz, s2.label);
       ev.push(`BAR SL2(${s2.label})`);
+      this.level("BAR SL2", s2.refLow);
     }
     // After INVALID BAR SL (once per BAR SL), the BAR SL reactivates: an SL
     // below the earlier BAR SL low is BAR SL again (a new BAR SL candle,
@@ -870,8 +1013,9 @@ export class DtfBarTheoryEngine {
       const f = fresh;
       tz.barSlLevels = tz.barSlLevels.map((lv) => (lv === re ? f : lv));
       tz.barLineages = [];
-      tz.barPending = true; // BAR again on the next green candle
+      this.afterBarSl(tz, re.label); // BAR again on the next green candle
       ev.push(`BAR SL(${re.label})`);
+      this.level("BAR SL", re.refLow);
     }
     for (const lv of tz.barSlLevels) {
       if (cur.h > lv.barTop) lv.barTop = cur.h;
@@ -913,6 +1057,7 @@ export class DtfBarTheoryEngine {
         // cycle ends here.
         const earlier = tz.barLineages.find((x) => x !== lin && x.bar2 !== null);
         const name = earlier !== undefined && earlier.bar2!.sl ? "BAR 2" : "BAR ENTRY";
+        this.level("BAR ENTRY", lin.refHigh);
         lin.bar2 = new Tier(cur.h, cur.l);
         lin.barTop = cur.h;
         tz.barLineages = [lin];
@@ -988,7 +1133,8 @@ export class DtfBarTheoryEngine {
         // newer BAR1 in progress is dropped.
         tz.barSlLevels.push(new BarSlLevel(L, cur.h, cur.l, Math.max(lin.barTop, cur.h)));
         tz.barLineages = [];
-        tz.barPending = true;
+        this.afterBarSl(tz, L);
+        this.level("BAR SL", level);
         return true;
       }
       if (lin.barSl === null && cur.h > lin.refHigh) lin.refHigh = cur.h;
@@ -1122,9 +1268,9 @@ function toDays(rows: HistoryRowLike[]): Day[] {
 /** Runs a fresh DtfBarTheoryEngine over a sequence of OHLC rows (ascending
  * by date) and produces a date -> comma-joined-event-string map, same shape
  * as lib/dtfBar.ts's own computeDtfBarEvents. */
-export function computeDtfBarTheoryEvents(rows: HistoryRowLike[]): Map<string, string> {
+export function computeDtfBarTheoryEvents(rows: HistoryRowLike[], opts: DtfBarTheoryOptions = {}): Map<string, string> {
   const days = toDays(rows);
-  const engine = new DtfBarTheoryEngine();
+  const engine = new DtfBarTheoryEngine(opts);
   const map = new Map<string, string>();
   for (let i = 1; i < days.length; i++) {
     const events = engine.process(days[i - 1], days[i]);
@@ -1135,9 +1281,9 @@ export function computeDtfBarTheoryEvents(rows: HistoryRowLike[]): Map<string, s
 
 /** Same as computeDtfBarTheoryEvents, but keeps each event's originating
  * house `seq` (see DtfBarTheoryEngine.processTagged). */
-export function computeDtfBarTheoryTaggedEvents(rows: HistoryRowLike[]): Map<string, TaggedEvent[]> {
+export function computeDtfBarTheoryTaggedEvents(rows: HistoryRowLike[], opts: DtfBarTheoryOptions = {}): Map<string, TaggedEvent[]> {
   const days = toDays(rows);
-  const engine = new DtfBarTheoryEngine();
+  const engine = new DtfBarTheoryEngine(opts);
   const map = new Map<string, TaggedEvent[]>();
   for (let i = 1; i < days.length; i++) {
     const events = engine.processTagged(days[i - 1], days[i]);
