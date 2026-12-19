@@ -24,8 +24,16 @@
 //   TZ BUY ENTRY: breakout over TZ BUY's high (or over REAR A's high).
 //   Bare TZ BUY SL (no TZ BUY ENTRY yet): TZ BUY again on the next green candle.
 //   TZ BUY ENTRY SL, TZ BUY active: TZ BUY ENTRY again on the next green
-//     candle. Meanwhile every new high above the highest high since the
-//     earlier TZ BUY ENTRY is INVALID TZ BUY ENTRY HH.
+//     candle, once per TZ BUY; if that reactivated TZ BUY ENTRY hits SL, the
+//     cycle ends. TZ BUY ENTRY SL 2 (an SL below the TZ BUY ENTRY SL candle's
+//     low): no TZ BUY ENTRY reactivation; the next green candle starts a new
+//     cycle unless a first TZ BUY SL comes first (then TZ BUY again).
+//     Meanwhile every new high above the highest high since the earlier TZ
+//     BUY ENTRY is INVALID TZ BUY ENTRY HH.
+//   TZ BUY reactivation after a TZ BUY SL (after TZ BUY ENTRY) happens once;
+//     a bare TZ BUY SL of the reactivated TZ BUY repeats freely, but a TZ BUY
+//     SL after its TZ BUY ENTRY ends the cycle. Same candle: TZ BUY SL wins
+//     over TZ BUY ENTRY SL 2.
 //   TZ BUY SL after TZ BUY ENTRY (TZ BUY ENTRY SL included): the next green
 //     candle is TZ BUY again (same house) unless TZ BUY SL 2 (a decisive close
 //     below the TZ BUY SL candle's low, moved down by TZ BUY SL LL) confirms
@@ -202,6 +210,15 @@ export class TzLevel {
   /** A bare TZ BUY SL (no TZ BUY ENTRY yet): TZ BUY again on the next green
    * candle. */
   bareSl = false;
+  /** The one TZ BUY reactivation after a TZ BUY SL (after TZ BUY ENTRY) is used. */
+  buyReactUsed = false;
+  /** The one TZ BUY ENTRY reactivation after a TZ BUY ENTRY SL is used (per TZ BUY). */
+  entryReactUsed = false;
+  /** TZ BUY ENTRY SL candle (LL lowers its low): TZ BUY ENTRY SL 2 is an SL below it. */
+  entrySlRef: Tier | null = null;
+  /** TZ BUY ENTRY SL 2 has confirmed: no TZ BUY ENTRY reactivation. The next
+   * green candle starts a new cycle, unless a first TZ BUY SL comes first. */
+  entrySl2 = false;
   /** TZ BUY SL after TZ BUY ENTRY: the SL candle (TZ BUY SL LL lowers its
    * low). The next green candle is TZ BUY again (same house); TZ BUY SL 2 (a
    * decisive close below it) brings REAR A and the race. */
@@ -538,8 +555,13 @@ export class DtfBarTheoryEngine {
         ev.push("TZ BUY SL LL");
       }
       if (green(prev, cur)) {
+        // The one TZ BUY reactivation (user-confirmed).
         tz.buySl = null;
         tz.entry = null;
+        tz.entrySlRef = null;
+        tz.buyReactUsed = true;
+        tz.entryReactUsed = false;
+        tz.entrySl2 = false;
         tz.s1 = new Stage1("TZ BUY", cur.h, cur.l);
         ev.push("TZ BUY");
         return ev;
@@ -619,7 +641,11 @@ export class DtfBarTheoryEngine {
         if (!tz.entry.sl) ev.push(`${en} SL`);
         ev.push(`${s1.kind} SL`);
         if (cur.h > tz.entryTop) tz.entryTop = cur.h;
-        if (s1.kind === "TZ BUY") {
+        if (s1.kind === "TZ BUY" && tz.buyReactUsed) {
+          // TZ BUY SL again for the reactivated TZ BUY: no 2nd reactivation;
+          // the cycle ends and a new cycle may start (user-confirmed).
+          cyc.active = false;
+        } else if (s1.kind === "TZ BUY") {
           // TZ BUY SL after TZ BUY ENTRY: wait for TZ BUY SL 2 or the next
           // green candle (see tz.buySl above).
           tz.buySl = new Tier(cur.h, cur.l);
@@ -651,15 +677,43 @@ export class DtfBarTheoryEngine {
       if (eSl) {
         e.sl = true;
         ev.push(`${en} SL`);
+        if (tz.entryReactUsed) {
+          // The reactivated TZ BUY ENTRY hit SL: no new TZ BUY ENTRY; the
+          // cycle ends and a new cycle may start (user-confirmed).
+          cyc.active = false;
+          tz.endBarStage();
+          return ev;
+        }
+        tz.entrySlRef = new Tier(cur.h, cur.l);
         // BAR is not considered while TZ BUY ENTRY is SL'd: a pending BAR SL 2
         // race REAR B is dropped, but the race stays open at the TZ level
         // (user-confirmed): TZ BUY ENTRY again vs the new house's TZ BUY ENTRY.
         tz.endBarStage();
       }
     } else if (e !== null && e.sl) {
-      // TZ BUY ENTRY SL, TZ BUY active: TZ BUY ENTRY again on the next green
-      // candle (user-confirmed).
+      // TZ BUY ENTRY SL, TZ BUY active: TZ BUY ENTRY SL 2 (an SL below the
+      // TZ BUY ENTRY SL candle's low) ends the cycle; otherwise TZ BUY ENTRY
+      // again on the next green candle, once (user-confirmed).
+      if (tz.entrySl2) {
+        // After TZ BUY ENTRY SL 2: the next green candle starts a new cycle
+        // (this one ends), unless a first TZ BUY SL comes first (user-
+        // confirmed; the TZ BUY SL is handled above).
+        if (green(prev, cur)) cyc.active = false;
+        return ev;
+      }
+      const r = tz.entrySlRef;
+      if (r !== null && isSl(cur, r.refLow)) {
+        tz.entrySl2 = true;
+        tz.entrySlRef = null;
+        return [...ev, `${en} SL2`];
+      }
+      if (r !== null) {
+        const rl = quietLl(cur, r.refLow);
+        if (rl !== null) r.refLow = rl;
+      }
       if (green(prev, cur)) {
+        tz.entryReactUsed = true;
+        tz.entrySlRef = null;
         tz.entry = new Tier(cur.h, cur.l);
         if (cur.h > tz.entryTop) tz.entryTop = cur.h;
         tz.redSeek = true;
