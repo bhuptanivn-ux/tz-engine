@@ -1,14 +1,17 @@
 // DTF BAR THEORY -- a DTF-only theory built on the SAME event vocabulary as
 // lib/dtfBar.ts (TZ GREEN, RED1/RED2, TZ BUY, BAR1 / BAR ENTRY, REAR) but with a
-// different hierarchy, confirmed against real data (PAYTM daily) rather than
-// ported from the WTF/PRIME TREND rulebook. Kept as its own file per
+// different hierarchy, defined rule by rule by the user rather than ported
+// from the WTF/PRIME TREND rulebook. Kept as its own file per
 // DTF_THEORIES_RULEBOOK.md's own convention: a related but structurally
 // different theory gets its own file, not a patch onto another one.
 // lib/dtfBar.ts itself is untouched by this file.
 //
 // Terms: a "green candle" is the plain day-over-day breakout (low >= previous
-// low, high >= previous high + 0.20, close >= previous high). "Breakout over
-// X" is the same test against a level X instead of the previous high.
+// low, high >= previous high + 0.20, close >= previous high, and high >=
+// today's open + 0.20). "Breakout over X" is the same test against a level X
+// instead of the previous high. An SL of a low Y needs low <= Y - 0.20,
+// close <= Y and low <= today's open - 0.20; a lower low that is not an SL
+// becomes the new reference low (LL).
 //
 // Rules (user-confirmed; anything still unconfirmed is flagged per day in
 // `dayDoubts` so a report can show it):
@@ -83,7 +86,7 @@ import { THRESH, EPS, type Day, type HistoryRowLike } from "./tzEngineWtf";
 const REAR_RACE = false;
 
 function breaksRef(prev: Day, cur: Day, ref: number): boolean {
-  return cur.l >= prev.l && cur.h > ref && cur.h - ref >= THRESH - EPS && cur.c >= ref;
+  return cur.l >= prev.l && cur.h > ref && cur.h - ref >= THRESH - EPS && cur.c >= ref && cur.h - cur.o >= THRESH - EPS;
 }
 
 /** The green candle: TZ GREEN / TZ BUY / BAR1 / REAR C all use it. */
@@ -101,14 +104,12 @@ function isRed1(prev: Day, cur: Day): boolean {
 }
 
 function isSl(cur: Day, refLow: number): boolean {
-  return cur.l <= refLow && refLow - cur.l >= THRESH - EPS && cur.c <= refLow + EPS;
+  return cur.l <= refLow && refLow - cur.l >= THRESH - EPS && cur.c <= refLow + EPS && cur.o - cur.l >= THRESH - EPS;
 }
 
 function quietLl(cur: Day, refLow: number): number | null {
   if (cur.l >= refLow) return null;
-  const gap = refLow - cur.l;
-  if ((gap >= THRESH - EPS && cur.c > refLow + EPS) || gap < THRESH - EPS) return cur.l;
-  return null;
+  return isSl(cur, refLow) ? null : cur.l; // a lower low that is not an SL is the new reference low
 }
 
 // ---------------------------------------------------------------------
