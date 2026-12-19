@@ -100,6 +100,17 @@ function green(prev: Day, cur: Day): boolean {
   return breaksRef(prev, cur, prev.h);
 }
 
+/** TZ GREEN, TZ BUY, TZ BUY ENTRY, BAR and BAR ENTRY also need the high at
+ * least 0.20 above today's open, so a flat candle (O = H = L = C) is never
+ * one of them (user-confirmed). SL tests are not affected. */
+function openOk(cur: Day): boolean {
+  return cur.h - cur.o >= THRESH - EPS;
+}
+
+function greenTz(prev: Day, cur: Day): boolean {
+  return green(prev, cur) && openOk(cur);
+}
+
 /** BAR ENTRY ("BAR ENTRY(n)"), or BAR 2 of a new BAR cycle ("BAR 2(n)"). */
 function isBarEntryEvent(text: string): boolean {
   return /^(BAR ENTRY|BAR 2)\(/.test(text);
@@ -372,7 +383,7 @@ export class DtfBarTheoryEngine {
 
     // A new house may start when no shown house is live outside an open race.
     const blocking = this.cycles.some((c) => c.active && !c.dormant && !c.race?.open);
-    if (!blocking && green(prev, cur)) {
+    if (!blocking && greenTz(prev, cur)) {
       this.seq += 1;
       const fresh = new Cycle(this.seq, cur.h, cur.l);
       this.cycles.push(fresh);
@@ -433,7 +444,7 @@ export class DtfBarTheoryEngine {
           cyc.red = new Red(cur.h, cur.l);
           ev.push("RED1");
         }
-      } else if (green(prev, cur)) {
+      } else if (greenTz(prev, cur)) {
         cyc.tz = new TzLevel(cur.h, cur.l);
         ev.push("TZ BUY");
       }
@@ -529,7 +540,7 @@ export class DtfBarTheoryEngine {
 
     // Bare TZ BUY SL (no TZ BUY ENTRY yet): TZ BUY again on the next green candle.
     if (tz.bareSl) {
-      if (green(prev, cur)) {
+      if (greenTz(prev, cur)) {
         tz.bareSl = false;
         tz.s1 = new Stage1("TZ BUY", cur.h, cur.l);
         ev.push("TZ BUY");
@@ -554,7 +565,7 @@ export class DtfBarTheoryEngine {
         b.refLow = bl;
         ev.push("TZ BUY SL LL");
       }
-      if (green(prev, cur)) {
+      if (greenTz(prev, cur)) {
         // The one TZ BUY reactivation (user-confirmed).
         tz.buySl = null;
         tz.entry = null;
@@ -612,7 +623,7 @@ export class DtfBarTheoryEngine {
     const en = s1.kind === "REAR A" ? "REAR ENTRY" : "TZ BUY ENTRY";
 
     // First TZ BUY ENTRY: breakout over TZ BUY's high.
-    if (tz.entry === null && breaksRef(prev, cur, s1.refHigh)) {
+    if (tz.entry === null && breaksRef(prev, cur, s1.refHigh) && openOk(cur)) {
       tz.entry = new Tier(cur.h, cur.l);
       tz.entryTop = cur.h;
       s1.refHigh = cur.h;
@@ -698,7 +709,7 @@ export class DtfBarTheoryEngine {
         // After TZ BUY ENTRY SL 2: the next green candle starts a new cycle
         // (this one ends), unless a first TZ BUY SL comes first (user-
         // confirmed; the TZ BUY SL is handled above).
-        if (green(prev, cur)) cyc.active = false;
+        if (greenTz(prev, cur)) cyc.active = false;
         return ev;
       }
       const r = tz.entrySlRef;
@@ -711,7 +722,7 @@ export class DtfBarTheoryEngine {
         const rl = quietLl(cur, r.refLow);
         if (rl !== null) r.refLow = rl;
       }
-      if (green(prev, cur)) {
+      if (greenTz(prev, cur)) {
         tz.entryReactUsed = true;
         tz.entrySlRef = null;
         tz.entry = new Tier(cur.h, cur.l);
@@ -759,7 +770,7 @@ export class DtfBarTheoryEngine {
     // RED2 arms BAR1. After BAR SL 2 the house only
     // moves via REAR -> BAR ENTRY: no new BAR1.
     const inSl2 = tz.barLineages.some((l) => l.sl2 || l.barSlLive);
-    if (tz.barPending && !inSl2 && green(prev, cur)) {
+    if (tz.barPending && !inSl2 && greenTz(prev, cur)) {
       const label = this.nextBarLabel(tz);
       tz.barLineages = tz.barLineages.filter((l) => l.bar2 !== null);
       for (const l of tz.barLineages) if (l.bar2!.sl) l.noReentry = true;
@@ -879,7 +890,7 @@ export class DtfBarTheoryEngine {
 
     // Fresh BAR1 (no BAR ENTRY yet).
     if (lin.bar2 === null) {
-      if (breaksRef(prev, cur, lin.refHigh)) {
+      if (breaksRef(prev, cur, lin.refHigh) && openOk(cur)) {
         // With the earlier BAR ENTRY active this is BAR ENTRY; with it not
         // active it is BAR 2 of a new BAR cycle. Either way the earlier BAR
         // cycle ends here.
@@ -1044,7 +1055,7 @@ export class DtfBarTheoryEngine {
         }
         return false;
       }
-      if (green(prev, cur)) {
+      if (greenTz(prev, cur)) {
         lin.bar2 = new Tier(cur.h, cur.l);
         if (cur.h > lin.barTop) lin.barTop = cur.h;
         tz.redSeek = true;
