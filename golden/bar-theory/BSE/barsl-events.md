@@ -373,8 +373,9 @@
 | 11/12/23 |  |  | RED2(AN) |
 | 19/12/23 |  |  | BAR1(AN.9) |
 | 20/12/23 |  |  | BAR SL(AN.9) |
+| 22/12/23 |  |  | BAR ENTRY SL(AN.8) |
 | 02/01/24 |  |  | BAR1(AN.9) |
-| 05/01/24 |  |  | BAR ENTRY(AN.9) |
+| 05/01/24 |  |  | BAR 2(AN.9) |
 | 10/01/24 |  |  | BAR ENTRY SL(AN.9) |
 | 12/01/24 |  |  | RED1(AN) |
 | 16/01/24 |  |  | BAR ENTRY(AN.9), INVALID RED1(AN) |

@@ -35,8 +35,8 @@
 | 01/02/18 | BAR1 HH(B.2) |  |
 | 05/02/18 | BAR1 LL(B.2) |  |
 | 06/02/18 | BAR1 LL(B.2), BAR ENTRY LL(B.1) |  |
-| 09/02/18 | BAR1 LL(B.2), BAR ENTRY LL(B.1) |  |
-| 15/02/18 | BAR SL(B.2), BAR ENTRY SL(B.1) |  |
+| 09/02/18 | BAR1 LL(B.2), BAR ENTRY LL(B.1), BAR ENTRY SL(B.1) |  |
+| 15/02/18 | BAR SL(B.2) |  |
 | 19/02/18 | BAR SL(B.1) |  |
 | 20/02/18 | BAR SL LL(B.1) |  |
 | 21/02/18 | BAR1(B.2) |  |
@@ -151,9 +151,9 @@
 | 13/06/19 | BAR ENTRY LL(G.1) |  |
 | 17/06/19 | BAR1 LL(G.1), BAR ENTRY LL(G.1) |  |
 | 19/06/19 | BAR1 LL(G.1), BAR ENTRY LL(G.1) |  |
-| 20/06/19 | TZ BUY ENTRY LL(G), BAR1 LL(G.1), BAR ENTRY LL(G.1) |  |
+| 20/06/19 | TZ BUY ENTRY LL(G), BAR1 LL(G.1), BAR ENTRY LL(G.1), BAR ENTRY SL(G.1) |  |
 | 21/06/19 | BAR1(G.2) |  |
-| 24/06/19 | BAR ENTRY(G.2) |  |
+| 24/06/19 | BAR 2(G.2) |  |
 | 28/06/19 | BAR ENTRY HH(G.2) |  |
 | 01/07/19 | BAR ENTRY HH(G.2) |  |
 | 02/07/19 | BAR ENTRY HH(G.2) |  |
@@ -234,12 +234,24 @@
 | 11/03/20 | BAR ENTRY HH(H.3) |  |
 | 12/03/20 | RED1(H) |  |
 | 13/03/20 | BAR1 LL(H.3), BAR ENTRY LL(H.3), RED1 LL(H) |  |
-| 19/03/20 | BAR1 LL(H.3), BAR ENTRY LL(H.3), RED1 LL(H) |  |
-| 24/03/20 | BAR1 LL(H.3), BAR ENTRY LL(H.3), RED1 LL(H) |  |
-| 21/04/20 | RED1 HH(H) |  |
-| 22/04/20 | RED1 HH(H) |  |
-| 23/04/20 | RED1 HH(H) |  |
-| 28/04/20 | INVALID RED1(H) |  |
+| 16/03/20 | BAR ENTRY SL(H.3) |  |
+| 19/03/20 | BAR1 LL(H.3), RED1 LL(H) |  |
+| 20/03/20 | BAR ENTRY(H.3) |  |
+| 23/03/20 | BAR ENTRY SL(H.3) |  |
+| 24/03/20 | BAR1 LL(H.3), RED1 LL(H) |  |
+| 26/03/20 | BAR ENTRY(H.3) |  |
+| 27/03/20 | BAR ENTRY HH(H.3) |  |
+| 30/03/20 | BAR ENTRY SL(H.3) |  |
+| 31/03/20 | BAR ENTRY(H.3) |  |
+| 01/04/20 | BAR ENTRY HH(H.3) |  |
+| 08/04/20 | BAR ENTRY HH(H.3) |  |
+| 16/04/20 | BAR ENTRY HH(H.3) |  |
+| 17/04/20 | BAR ENTRY HH(H.3) |  |
+| 21/04/20 | BAR ENTRY HH(H.3), RED1 HH(H) |  |
+| 22/04/20 | BAR ENTRY HH(H.3), RED1 HH(H) |  |
+| 23/04/20 | BAR ENTRY HH(H.3), RED1 HH(H) |  |
+| 28/04/20 | BAR ENTRY HH(H.3), INVALID RED1(H) |  |
+| 29/04/20 | BAR ENTRY HH(H.3) |  |
 | 30/04/20 | BAR ENTRY HH(H.3) |  |
 | 04/05/20 | BAR ENTRY HH(H.3) |  |
 | 06/05/20 | RED1(H) |  |
@@ -354,9 +366,11 @@
 | 13/01/21 | RED1 LL(H) |  |
 | 14/01/21 | RED1 LL(H) |  |
 | 22/01/21 | BAR ENTRY LL(H.10), RED1 LL(H) |  |
-| 02/02/21 | RED1 HH(H) |  |
-| 03/02/21 | RED1 HH(H) |  |
-| 05/02/21 | RED1 HH(H) |  |
+| 25/01/21 | BAR ENTRY SL(H.10) |  |
+| 01/02/21 | BAR ENTRY(H.10) |  |
+| 02/02/21 | BAR ENTRY HH(H.10), RED1 HH(H) |  |
+| 03/02/21 | BAR ENTRY HH(H.10), RED1 HH(H) |  |
+| 05/02/21 | BAR ENTRY HH(H.10), RED1 HH(H) |  |
 | 08/02/21 | BAR ENTRY HH(H.10), INVALID RED1(H) |  |
 | 09/02/21 | BAR ENTRY HH(H.10) |  |
 | 10/02/21 | BAR ENTRY HH(H.10) |  |

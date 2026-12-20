@@ -127,6 +127,18 @@ function isSl(cur: Day, refLow: number): boolean {
   return cur.l <= refLow && refLow - cur.l >= THRESH - EPS && cur.c <= refLow + EPS;
 }
 
+/** SL extension (user rule, TZ ENGINE): once LL has lowered an ENTRY's SL
+ * (TZ BUY ENTRY, BAR ENTRY, REAR ENTRY) 4% or more below its original SL --
+ * today's low included -- the SL is tested against the original SL again: low
+ * <= original - 0.20 and close <= original is the ENTRY SL (exit at the
+ * original SL). Below 4% the lowered SL applies as before. Not for BAR SL,
+ * REAR SL or TZ GREEN SL. */
+const SL_EXTENSION = 0.04;
+function entrySlLevel(t: Tier, cur: Day): number {
+  const low = cur.l < t.refLow ? cur.l : t.refLow;
+  return t.origLow - low >= SL_EXTENSION * t.origLow - EPS ? t.origLow : t.refLow;
+}
+
 function quietLl(cur: Day, refLow: number): number | null {
   if (cur.l >= refLow) return null;
   const gap = refLow - cur.l;
@@ -141,7 +153,11 @@ function quietLl(cur: Day, refLow: number): number | null {
 /** A level pair with an SL flag: stage 2 tiers and the REARs. */
 export class Tier {
   sl = false;
-  constructor(public refHigh: number, public refLow: number) {}
+  /** The reference low the tier started with (its original SL). */
+  readonly origLow: number;
+  constructor(public refHigh: number, public refLow: number) {
+    this.origLow = refLow;
+  }
 }
 
 export class Red {
@@ -738,7 +754,7 @@ export class DtfBarTheoryEngine {
       } else {
         if (!tz.entry.sl) {
           ev.push(`${en} SL`);
-          this.level(`${en} SL`, tz.entry.refLow);
+          this.level(`${en} SL`, entrySlLevel(tz.entry, cur));
         }
         ev.push(`${s1.kind} SL`);
         if (cur.h > tz.entryTop) tz.entryTop = cur.h;
@@ -764,7 +780,8 @@ export class DtfBarTheoryEngine {
     // Stage 2: TZ BUY ENTRY.
     const e = tz.entry;
     if (e !== null && !e.sl) {
-      const eSl = isSl(cur, e.refLow);
+      const eRef = entrySlLevel(e, cur);
+      const eSl = isSl(cur, eRef);
       if (cur.h > e.refHigh) {
         e.refHigh = cur.h;
         if (cur.h > tz.entryTop) tz.entryTop = cur.h;
@@ -778,7 +795,7 @@ export class DtfBarTheoryEngine {
       if (eSl) {
         e.sl = true;
         ev.push(`${en} SL`);
-        this.level(`${en} SL`, e.refLow);
+        this.level(`${en} SL`, eRef);
         if (tz.entryReactUsed) {
           // The reactivated TZ BUY ENTRY hit SL: no new TZ BUY ENTRY; the
           // cycle ends and a new cycle may start (user-confirmed).
@@ -864,7 +881,7 @@ export class DtfBarTheoryEngine {
       const r = tz.rearC;
       if (r.entry !== null && !r.entry.sl) {
         ev.push(`REAR ENTRY SL(${r.label})`);
-        this.level("REAR ENTRY SL", r.entry.refLow);
+        this.level("REAR ENTRY SL", entrySlLevel(r.entry, cur));
       }
       ev.push(`REAR SL(${r.label})`);
       this.level("REAR SL", r.rear.refLow);
@@ -942,7 +959,7 @@ export class DtfBarTheoryEngine {
       // candle (or BAR, once RED1 -> RED2 has completed).
       if (r.entry !== null && !r.entry.sl) {
         ev.push(`REAR ENTRY SL(${L})`);
-        this.level("REAR ENTRY SL", r.entry.refLow);
+        this.level("REAR ENTRY SL", entrySlLevel(r.entry, cur));
       }
       ev.push(`REAR SL(${L})`);
       this.level("REAR SL", rr.refLow);
@@ -963,7 +980,8 @@ export class DtfBarTheoryEngine {
     const e = r.entry;
     if (e === null) return false;
     if (!e.sl) {
-      const eSl = isSl(cur, e.refLow);
+      const eRef = entrySlLevel(e, cur);
+      const eSl = isSl(cur, eRef);
       if (cur.h > e.refHigh) {
         e.refHigh = cur.h;
         if (!eSl) ev.push(`REAR ENTRY HH(${L})`);
@@ -976,7 +994,7 @@ export class DtfBarTheoryEngine {
       if (eSl) {
         e.sl = true;
         ev.push(`REAR ENTRY SL(${L})`);
-        this.level("REAR ENTRY SL", e.refLow);
+        this.level("REAR ENTRY SL", eRef);
       }
       return false;
     }
@@ -1189,7 +1207,7 @@ export class DtfBarTheoryEngine {
 
     // Stage 2: BAR ENTRY active.
     if (!b2.sl) {
-      const slNow = isSl(cur, b2.refLow);
+      const slNow = isSl(cur, entrySlLevel(b2, cur));
       if (cur.h > b2.refHigh) {
         b2.refHigh = cur.h;
         if (cur.h > lin.barTop) lin.barTop = cur.h;

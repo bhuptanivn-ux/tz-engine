@@ -674,10 +674,11 @@
 | 19/12/23 | BAR1(AN.9) |  |
 | 20/12/23 | BAR SL(AN.9), BAR ENTRY LL(AN.8) |  |
 | 21/12/23 | BAR1 LL(AN.8), BAR ENTRY LL(AN.8) |  |
-| 29/12/23 | BAR1 LL(AN.8), BAR ENTRY LL(AN.8) |  |
-| 01/01/24 | BAR1 LL(AN.8), BAR ENTRY LL(AN.8) |  |
+| 22/12/23 | BAR ENTRY SL(AN.8) |  |
+| 29/12/23 | BAR1 LL(AN.8) |  |
+| 01/01/24 | BAR1 LL(AN.8) |  |
 | 02/01/24 | BAR1(AN.9) |  |
-| 05/01/24 | BAR ENTRY(AN.9) |  |
+| 05/01/24 | BAR 2(AN.9) |  |
 | 08/01/24 | BAR ENTRY HH(AN.9), BAR ENTRY LL(AN.9) |  |
 | 10/01/24 | BAR ENTRY SL(AN.9) |  |
 | 12/01/24 | RED1(AN) |  |
