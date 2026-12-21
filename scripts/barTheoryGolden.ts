@@ -127,7 +127,7 @@ function trades(rows: HistoryRowLike[], exitAtBarSl: boolean): string {
     n++;
     if (t.pct > 0) wins++;
     comp *= 1 + t.pct / 100;
-    const exit = `${t.exitPrice!.toFixed(2)}${t.exitGap ? " gap" : ""}`;
+    const exit = `${t.exitPrice!.toFixed(2)}${t.exitGap ? " gap" : t.exitAtClose ? " close" : ""}`;
     out.push(
       `| ${n} | ${letter(t.cycle)} | ${fmt(t.entryDate)} | ${entry} | ${t.entryKind} | ${fmt(t.exitDate!)} | ${t.exitBy} | ${exit} | ${t.pct >= 0 ? "+" : ""}${t.pct.toFixed(2)}% |`,
     );

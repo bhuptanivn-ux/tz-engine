@@ -7,6 +7,10 @@
 //   Gap days: if the day opens beyond that level (above the entry level, or
 //     below the exit level), the price is the open + 0.20 for an entry and
 //     the open - 0.20 for an exit.
+//   Gap-down exit (user rule, every SL exit): when the day opens 0.20 or more
+//     below the reference low and the low does not fall a further 0.20 below
+//     the open, the exit is at the close (the SL is confirmed by the close);
+//     if it does fall 0.20 or more below the open, the exit is the open - 0.20.
 // Prices come from DtfBarTheoryEngine.dayLevels; no costs.
 //
 // Analysis `exitAtBarSl` (user): the engine runs with rearAfterBarSl. Once BAR
@@ -38,6 +42,9 @@ export interface DtfBarTheoryTrade {
   exitPrice: number | null;
   /** True when the exit day opened below the exit level (price = open - 0.20). */
   exitGap: boolean;
+  /** True when the exit is at the close: a gap-down open (0.20 or more below
+   * the reference low) that did not fall a further 0.20 below the open. */
+  exitAtClose: boolean;
   /** Profit / loss in percent (null while open). */
   pct: number | null;
 }
@@ -75,6 +82,7 @@ export function computeDtfBarTheoryTrades(rows: HistoryRowLike[], opts: DtfBarTh
           exitBy: null,
           exitPrice: null,
           exitGap: false,
+          exitAtClose: false,
           pct: null,
         };
         open.set(lv.seq, t);
@@ -85,8 +93,10 @@ export function computeDtfBarTheoryTrades(rows: HistoryRowLike[], opts: DtfBarTh
         t.exitDate = day.date;
         t.exitBy = lv.text;
         const level = lv.ref - THRESH;
-        t.exitGap = day.o < level - EPS;
-        t.exitPrice = t.exitGap ? day.o - THRESH : level;
+        const gapDown = day.o <= level + EPS; // open 0.20 or more below the reference low
+        t.exitAtClose = gapDown && day.l > day.o - THRESH + EPS;
+        t.exitGap = gapDown && !t.exitAtClose;
+        t.exitPrice = t.exitAtClose ? day.c : t.exitGap ? day.o - THRESH : level;
         t.pct = (t.exitPrice / t.entryPrice - 1) * 100;
       }
     }
