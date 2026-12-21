@@ -139,6 +139,20 @@ function entrySlLevel(t: Tier, cur: Day): number {
   return t.origLow - low >= SL_EXTENSION * t.origLow - EPS ? t.origLow : t.refLow;
 }
 
+/** BAR SL after BAR ENTRY SL (user rule): once the BAR's BAR ENTRY SL has
+ * fired (on an earlier day), BAR SL follows the same 4% rule: BAR1's low as it
+ * stood when BAR ENTRY first formed is the original BAR SL, and once LL has
+ * lowered it 4% or more (today's low included) BAR SL is tested against that
+ * original low. Not before BAR ENTRY SL, for a bare BAR1, REAR B or the BAR
+ * SL 2 race. */
+function barSlLevel(lin: BarLineage, cur: Day): number {
+  if (lin.barSl !== null) return lin.barSl.refLow;
+  const o = lin.slOrig;
+  if (o === null || lin.rearStage || lin.bar2 === null || !lin.bar2.sl) return lin.refLow;
+  const low = cur.l < lin.refLow ? cur.l : lin.refLow;
+  return o - low >= SL_EXTENSION * o - EPS ? o : lin.refLow;
+}
+
 function quietLl(cur: Day, refLow: number): number | null {
   if (cur.l >= refLow) return null;
   const gap = refLow - cur.l;
@@ -202,6 +216,8 @@ export class BarLineage {
   rear: Tier | null = null;
   /** After a REAR SL: the earlier REAR's running high the next REAR must clear. */
   rearHigh: number | null = null;
+  /** BAR1's low when BAR ENTRY first formed: the original BAR SL (4% rule). */
+  slOrig: number | null = null;
   constructor(public label: string, public refHigh: number, public refLow: number) {}
 }
 
@@ -1057,7 +1073,7 @@ export class DtfBarTheoryEngine {
       // BAR SL level is kept, as on any BAR SL day.
       for (const lin of tz.barLineages) {
         if (lin.barSlLive || lin.sl2 || lin.rear !== null || lin.rearHigh !== null) continue;
-        const level = lin.barSl !== null ? lin.barSl.refLow : lin.refLow;
+        const level = barSlLevel(lin, cur);
         if (!isSl(cur, level)) continue;
         if (lin.bar2 !== null && !lin.bar2.sl) {
           lin.bar2.sl = true;
@@ -1135,6 +1151,7 @@ export class DtfBarTheoryEngine {
         const earlier = tz.barLineages.find((x) => x !== lin && x.bar2 !== null);
         const name = earlier !== undefined && earlier.bar2!.sl ? "BAR 2" : "BAR ENTRY";
         this.level("BAR ENTRY", lin.refHigh);
+        lin.slOrig = lin.refLow;
         lin.bar2 = new Tier(cur.h, cur.l);
         lin.barTop = cur.h;
         tz.barLineages = [lin];
@@ -1199,7 +1216,7 @@ export class DtfBarTheoryEngine {
         ev.push(`REAR B LL(${L})`);
       }
     } else if (!lin.barSlLive && !lin.sl2) {
-      const level = lin.barSl !== null ? lin.barSl.refLow : lin.refLow;
+      const level = barSlLevel(lin, cur);
       if (isSl(cur, level)) {
         if (!b2.sl) {
           b2.sl = true;
@@ -1215,7 +1232,7 @@ export class DtfBarTheoryEngine {
         return true;
       }
       if (lin.barSl === null && cur.h > lin.refHigh) lin.refHigh = cur.h;
-      const l1 = quietLl(cur, level);
+      const l1 = quietLl(cur, lin.barSl !== null ? lin.barSl.refLow : lin.refLow);
       if (l1 !== null) {
         if (lin.barSl !== null) {
           lin.barSl.refLow = l1;
