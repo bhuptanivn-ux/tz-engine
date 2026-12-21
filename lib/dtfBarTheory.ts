@@ -1049,8 +1049,30 @@ export class DtfBarTheoryEngine {
     // BAR SL 2 until a new BAR -> BAR ENTRY confirms with RED1 -> RED2 since
     // the previous BAR ENTRY (user-confirmed).
     let sl2Today: BarSlLevel | null = null;
+    const slToday: BarSlLevel[] = [];
     const s2 = tz.barSlLevels.find((lv) => lv.sl2 === null && !lv.invalid && isSl(cur, lv.refLow));
     if (s2 !== undefined) {
+      // A live BAR whose own BAR SL also breaks today is shown with the BAR SL
+      // 2 (user-confirmed): BAR SL (with BAR ENTRY SL if still open), and its
+      // BAR SL level is kept, as on any BAR SL day.
+      for (const lin of tz.barLineages) {
+        if (lin.barSlLive || lin.sl2 || lin.rear !== null || lin.rearHigh !== null) continue;
+        const level = lin.barSl !== null ? lin.barSl.refLow : lin.refLow;
+        if (!isSl(cur, level)) continue;
+        if (lin.bar2 !== null && !lin.bar2.sl) {
+          lin.bar2.sl = true;
+          ev.push(`BAR ENTRY SL(${lin.label})`);
+        }
+        ev.push(`BAR SL(${lin.label})`);
+        if (lin.bar2 === null) {
+          tz.barDeadLabels.add(parseInt(lin.label, 10)); // bare BAR1 SL
+          continue;
+        }
+        const lv = new BarSlLevel(lin.label, cur.h, cur.l, Math.max(lin.barTop, cur.h));
+        tz.barSlLevels.push(lv);
+        slToday.push(lv);
+        this.level("BAR SL", level);
+      }
       s2.sl2 = new Tier(cur.h, cur.l);
       sl2Today = s2;
       tz.barLineages = [];
@@ -1074,7 +1096,7 @@ export class DtfBarTheoryEngine {
     }
     for (const lv of tz.barSlLevels) {
       if (cur.h > lv.barTop) lv.barTop = cur.h;
-      if (lv === fresh || lv === sl2Today) continue; // today's SL candle
+      if (lv === fresh || lv === sl2Today || slToday.includes(lv)) continue; // today's SL candle
       if (lv.sl2 !== null) {
         const l2 = quietLl(cur, lv.sl2.refLow);
         if (l2 !== null) {
