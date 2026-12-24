@@ -2541,12 +2541,16 @@ export function postBarSl2Race(
   if (killDate === null && supersedeDate === null) return raw;
   const cutIdx = raw.checkpoints.findIndex(
     (c) =>
-      (supersedeDate !== null && c.date >= supersedeDate) ||
+      // This ladder's own SAR 2 on the very day the newer anchor's first SAR
+      // fires still counts and halts the cycle. Confirmed real-data (LT,
+      // letter A): BAR SL2(A.2) 13/10/2008, SAR 24/10, SAR 2 27/10/2008 --
+      // the same day as RED2(A) 20/10/2008's own first SAR.
+      (supersedeDate !== null && c.date >= supersedeDate && !(c.label === "SAR 2" && c.date === supersedeDate && c.date === raw.raceTriggeredDate)) ||
       (killDate !== null && c.date > killDate && (c.label === "SAR" || c.label === "SAR 2"))
   );
   const checkpoints = cutIdx === -1 ? raw.checkpoints : raw.checkpoints.slice(0, cutIdx);
   const rtd = raw.raceTriggeredDate;
-  const rtdValid = rtd !== null && (killDate === null || rtd <= killDate) && (supersedeDate === null || rtd < supersedeDate);
+  const rtdValid = rtd !== null && (killDate === null || rtd <= killDate) && (supersedeDate === null || rtd <= supersedeDate);
   if (rtdValid || rtd === null) return { ...raw, checkpoints };
   // The SAR 2 no longer counts: no race from this BAR SL2 -- the fresh
   // BAR reform (if any) is reported the same way finish() reports it
