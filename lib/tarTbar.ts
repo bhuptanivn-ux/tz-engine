@@ -3824,7 +3824,7 @@ export function computeTarTbar(
     // senior-precedence) off this reconfirmation, not left alive until
     // D's later BAR ENTRY (2010-09-13) is reached instead.
     for (const inst of computeStage1Checkpoints(wtfRows, dtfRows)) {
-      const owner = (spansByLetter.get(inst.letter) ?? []).find((s) => s.tierDates.some((td) => td.tier === 4 && td.date === inst.formationDate));
+      const owner = (spansByLetter.get(inst.letter) ?? []).find((s) => s.tierDates.some((td) => (td.tier === 4 || td.tier === 4.5) && td.date === inst.formationDate));
       if (owner === undefined) continue;
       inst.checkpoints.forEach((c, i) => {
         if (c.label === "TZ BUY") owner.tierDates.push({ tier: 5, date: c.date, endDate: stage1TzBuyEndDate(inst.checkpoints, i) });
@@ -3834,7 +3834,7 @@ export function computeTarTbar(
     // computePrimeTrend's own TZ BUY 2 family, level-0 "BAR ENTRY" rows.
     // DTF BAR (tier 5.5): Stage 2's own BAR, ended by its own bare SL.
     for (const inst of computeDtfBarEvents(wtfRows, dtfRows)) {
-      const owner = (spansByLetter.get(inst.letter) ?? []).find((sp) => sp.tierDates.some((td) => td.tier === 4 && td.date === inst.formationDate));
+      const owner = (spansByLetter.get(inst.letter) ?? []).find((sp) => sp.tierDates.some((td) => (td.tier === 4 || td.tier === 4.5) && td.date === inst.formationDate));
       if (owner === undefined) continue;
       inst.events.forEach((e, i) => {
         if (e.open) return;
@@ -3843,8 +3843,8 @@ export function computeTarTbar(
       });
     }
     for (const r of computePrimeTrend(wtfRows, dtfRows)) {
-      if (r.family !== "TZ BUY 2" || r.side !== "BAR ENTRY" || r.level !== 0) continue;
-      const owner = (spansByLetter.get(r.letter) ?? []).find((s) => s.tierDates.some((td) => td.tier === 4 && td.date === r.wtfFormationDate));
+      if (r.side !== "BAR ENTRY" || r.level !== 0) continue;
+      const owner = (spansByLetter.get(r.letter) ?? []).find((s) => s.tierDates.some((td) => (td.tier === 4 || td.tier === 4.5) && td.date === r.wtfFormationDate));
       if (owner === undefined) continue;
       owner.tierDates.push({ tier: 6, date: r.entryDate, endDate: r.exitType !== "still open" ? r.exitDate : null });
     }

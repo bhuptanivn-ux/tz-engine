@@ -643,6 +643,24 @@ export class TZEngine {
     return target !== null && target.sl !== null;
   }
 
+  private rearLog: { letter: string; date: string }[] = [];
+  /** REAR family re-entry level: the highest high since the REAR itself, the
+   * SL candle's own high included -- never the pre-crash TZ BUY high.
+   * Confirmed real-data (LT, A): REAR 2 SL 26/07/2010 (high 866.98) -> REAR 2
+   * again 13/09/2010 (high 875.56), not above 2008's 1042.23. */
+  private rearTopRef(buy: Buy, cur: Day): number {
+    const refs = [cur.h];
+    if (buy.rear !== null) {
+      refs.push(buy.rear.refHigh);
+      if (buy.rear.rear2 !== null) refs.push(buy.rear.rear2.refHigh);
+    }
+    if (buy.rearReenter !== null) {
+      refs.push(buy.rearReenter.refHigh);
+      if (buy.rearReenter.rre2 !== null) refs.push(buy.rearReenter.rre2.refHigh);
+    }
+    return Math.max(...refs);
+  }
+
   /** "Whichever is higher": the MAXIMUM current reference across every
    * tier this buy currently holds state for. */
   private currentTopRef(buy: Buy): number {
@@ -1315,8 +1333,14 @@ export class TZEngine {
       buy.barSubCounter = 0;
       buy.barDeadLabels = new Set();
       buy.rearWinnerLabel = null;
-      buy.rear = null;
-      buy.rearReenter = null;
+      // ...except a REAR still alive: the PRIME TREND that just started grew
+      // from it. Confirmed real-data (LT, A): REAR 14/06/2010, BAR ENTRY
+      // 27/09/2010.
+      const rearAlive = buy.rearReenter !== null ? buy.rearReenter.sl === null : buy.rear !== null && buy.rear.sl === null;
+      if (!rearAlive) {
+        buy.rear = null;
+        buy.rearReenter = null;
+      }
       buy.awaitingBar2SinceRed2 = false;
     }
     buy.barTheoryWasBlocked = !barTheoryAllowedNow;
@@ -1696,7 +1720,7 @@ export class TZEngine {
       if (cur.l < rre.refLow && rre.refLow - cur.l >= THRESH - EPS && cur.c <= rre.refLow + EPS) {
         ev.push(`REAR RE-ENTER SL(${branchLbl})`);
         const sl = new RearReenterSL(cur.l);
-        sl.entryThreshold = this.currentTopRef(buy);
+        sl.entryThreshold = this.rearTopRef(buy, cur);
         rre.sl = sl;
         rre.rre2 = null;
         buy.red1 = null;
@@ -1711,7 +1735,7 @@ export class TZEngine {
       if (cur.l < rear.refLow && rear.refLow - cur.l >= THRESH - EPS && cur.c <= rear.refLow + EPS) {
         ev.push(`REAR SL(${branchLbl})`);
         const sl = new RearSL(cur.l);
-        sl.entryThreshold = this.currentTopRef(buy);
+        sl.entryThreshold = this.rearTopRef(buy, cur);
         rear.sl = sl;
         rear.rear2 = null;
         buy.barLineages = [];
@@ -1856,10 +1880,13 @@ export class TZEngine {
   // letter looked up elsewhere. Confirmed real-data (FILATEX, letter C):
   // BAR SL2(C.1) 13/03/2023, SAR 29/03, SAR 2 31/03/2023 -- 02/05/2023 is
   // TZ GREEN, not BAR(C.2).
+  // A REAR after that BAR SL2 restarts the cycle (REAR -> REAR 2 -> DTF TZ
+  // BUY -> BAR ENTRY -> RED1 ...), so the halt ends there.
   private cycleHaltedByBarSl2Race(letter: string, date: string, bornDate: string): boolean {
     if (this.sar2DateForBarSl2 === undefined) return false;
     for (const e of this.barSl2Log) {
       if (e.label.split(".")[0] !== letter || e.date < bornDate || e.date > date) continue;
+      if (this.rearLog.some((r) => r.letter === letter && r.date > e.date && r.date <= date)) continue;
       const sar2 = this.sar2DateForBarSl2(e.date);
       if (sar2 !== null && date >= sar2) return true;
     }
@@ -2240,6 +2267,8 @@ export class TZEngine {
       if (lin.sl.sl2 && cur.h > lin.bar2.refHigh && cur.h - lin.bar2.refHigh >= ANY) {
         lin.bar2.refHigh = cur.h;
         ev.push(`INVALID BAR HH(${lin.label})`);
+      } else if (cur.h > lin.bar2.refHigh) {
+        lin.bar2.refHigh = cur.h;
       }
       return ev;
     }
@@ -2250,12 +2279,18 @@ export class TZEngine {
       // BAR 2 stays SL'd; only the lineage's own BAR SL / BAR SL 2 (or a
       // fresh BAR) follows. Confirmed real-data (WOCKPHARMA, B.5): BAR 2
       // 03/08/2026, BAR 2 SL 10/08/2026 -- no second BAR 2 on 07/09/2026.
+      // Its reference high still ratchets: REAR needs the highest high.
+      if (cur.h > b2.refHigh) b2.refHigh = cur.h;
       return ev;
     }
     if (cur.l < b2.refLow) {
       const gap = b2.refLow - cur.l;
       if (gap >= THRESH - EPS && cur.c <= b2.refLow + EPS) {
         b2.slActive = true;
+        // The SL candle's own higher high counts for BAR 2's reference high
+        // (what REAR must clear). Confirmed real-data (LT, A.2): 700.00 ->
+        // 726.45 in the BAR 2 SL week 05/05/2008, so 08/06/2009 is no REAR.
+        if (cur.h > b2.refHigh) b2.refHigh = cur.h;
         ev.push(`BAR 2 SL(${lin.label})`);
         return ev;
       }
@@ -2288,6 +2323,7 @@ export class TZEngine {
         // confirmation logic itself.
         if (cur.l >= prev.l && cur.h > ref && cur.h - ref >= THRESH - EPS && cur.c >= ref) {
           rear.rear2 = new Bar2(cur.h, cur.l);
+          pc.redSinceEscalation = false;
           ev.push(`REAR 2(${label})`);
         }
       }
@@ -2309,6 +2345,7 @@ export class TZEngine {
         r2.refLow = cur.l;
         r2.slActive = false;
         r2.reentryThreshold = null;
+        pc.redSinceEscalation = false;
         ev.push(`REAR 2(${label})`);
       } else if (cur.h > ref && cur.h - ref >= ANY) {
         r2.refHigh = cur.h;
@@ -2320,7 +2357,7 @@ export class TZEngine {
     if (cur.l < r2.refLow) {
       const gap = r2.refLow - cur.l;
       if (gap >= THRESH - EPS && cur.c <= r2.refLow + EPS) {
-        r2.reentryThreshold = this.currentTopRef(buy);
+        r2.reentryThreshold = this.rearTopRef(buy, cur);
         r2.slActive = true;
         ev.push(`REAR 2 SL(${label})`);
         buy.red1 = null;
@@ -2381,7 +2418,7 @@ export class TZEngine {
     if (cur.l < r2.refLow) {
       const gap = r2.refLow - cur.l;
       if (gap >= THRESH - EPS && cur.c <= r2.refLow + EPS) {
-        r2.reentryThreshold = this.currentTopRef(buy);
+        r2.reentryThreshold = this.rearTopRef(buy, cur);
         r2.slActive = true;
         ev.push(`REAR RE-ENTER 2 SL(${label})`);
         buy.red1 = null;
@@ -2729,6 +2766,11 @@ export class TZEngine {
       const [rh, rl] = rearWinner;
       const rear = new Rear(rh, rl);
       ev = [`REAR(${labelId})`];
+      this.rearLog.push({ letter: labelId, date: cur.date });
+      // A new start: a RED2 left waiting for its BAR 2 from before the crash
+      // must not block this REAR cycle's own RED1.
+      buy.awaitingBar2SinceRed2 = false;
+      buy.red1 = null;
       buy.rearReenter = null;
       buy.rear = rear;
       buy.barLineages = [];
@@ -2866,7 +2908,7 @@ export class TZEngine {
     if (cur.l < rear.refLow && rear.refLow - cur.l >= THRESH - EPS && cur.c <= rear.refLow + EPS) {
       ev.push(`REAR SL(${label})`);
       const sl = new RearSL(cur.l);
-      sl.entryThreshold = this.currentTopRef(buy);
+      sl.entryThreshold = this.rearTopRef(buy, cur);
       rear.sl = sl;
       rear.rear2 = null;
       buy.barLineages = [];
@@ -2950,7 +2992,7 @@ export class TZEngine {
     if (cur.l < rre.refLow && rre.refLow - cur.l >= THRESH - EPS && cur.c <= rre.refLow + EPS) {
       ev.push(`REAR RE-ENTER SL(${label})`);
       const sl = new RearReenterSL(cur.l);
-      sl.entryThreshold = this.currentTopRef(buy);
+      sl.entryThreshold = this.rearTopRef(buy, cur);
       rre.sl = sl;
       rre.rre2 = null;
       buy.red1 = null;

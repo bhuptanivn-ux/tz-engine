@@ -1673,7 +1673,7 @@ function computeSeniorEscalationGate(
     }
   }
   for (const inst of computeStage1Checkpoints(wtfRows, dtfRows, trace)) {
-    const owner = (spansByLetter.get(inst.letter) ?? []).find((s) => s.tierDates.some((td) => td.tier === 4 && td.date === inst.formationDate));
+    const owner = (spansByLetter.get(inst.letter) ?? []).find((s) => s.tierDates.some((td) => (td.tier === 4 || td.tier === 4.5) && td.date === inst.formationDate));
     if (owner === undefined) continue;
     inst.checkpoints.forEach((c, i) => {
       if (c.label === "TZ BUY") owner.tierDates.push({ tier: 5, date: c.date, endDate: stage1TzBuyEndDate(inst.checkpoints, i) });
@@ -1681,7 +1681,7 @@ function computeSeniorEscalationGate(
   }
   // DTF BAR (tier 5.5): Stage 2's own BAR, ended by its own bare SL.
     for (const inst of computeDtfBarEvents(wtfRows, dtfRows, trace)) {
-      const owner = (spansByLetter.get(inst.letter) ?? []).find((sp) => sp.tierDates.some((td) => td.tier === 4 && td.date === inst.formationDate));
+      const owner = (spansByLetter.get(inst.letter) ?? []).find((sp) => sp.tierDates.some((td) => (td.tier === 4 || td.tier === 4.5) && td.date === inst.formationDate));
       if (owner === undefined) continue;
       inst.events.forEach((e, i) => {
         if (e.open) return;
@@ -1690,8 +1690,8 @@ function computeSeniorEscalationGate(
       });
     }
     for (const r of computePrimeTrend(wtfRows, dtfRows, undefined, trace)) {
-    if (r.family !== "TZ BUY 2" || r.side !== "BAR ENTRY" || r.level !== 0) continue;
-    const owner = (spansByLetter.get(r.letter) ?? []).find((s) => s.tierDates.some((td) => td.tier === 4 && td.date === r.wtfFormationDate));
+    if (r.side !== "BAR ENTRY" || r.level !== 0) continue;
+    const owner = (spansByLetter.get(r.letter) ?? []).find((s) => s.tierDates.some((td) => (td.tier === 4 || td.tier === 4.5) && td.date === r.wtfFormationDate));
     if (owner === undefined) continue;
     owner.tierDates.push({ tier: 6, date: r.entryDate, endDate: r.exitType !== "still open" ? r.exitDate : null });
   }
@@ -1951,7 +1951,7 @@ export function runWtfTrace(
         for (const e of inst.events) addDoor(inst.letter, e.date, inst.formationDate, e.open);
       }
       for (const r of computePrimeTrend(wtfRowsForGate, dtfRowsForGate, undefined, trace)) {
-        if (r.family !== "TZ BUY 2" || r.side !== "BAR ENTRY" || r.level !== 0) continue;
+        if (r.side !== "BAR ENTRY" || r.level !== 0) continue;
         addDoor(r.letter, r.entryDate, r.wtfFormationDate, false);
         if (r.exitType !== "still open") addDoor(r.letter, r.exitDate, r.wtfFormationDate, true);
       }
@@ -3814,7 +3814,7 @@ function buildBarEntryIntervalsByInstance(
   for (const { letter, formationDate, rows } of instanceRows) {
     const key = `${letter}@${formationDate}`;
     for (const r of rows) {
-      if (r.family !== "TZ BUY 2" || r.side !== "BAR ENTRY" || r.level !== 0) continue;
+      if (r.side !== "BAR ENTRY" || r.level !== 0) continue;
       if (r.exitType === "still open") {
         addInterval(key, { entryDate: r.entryDate, untilDate: null });
         continue;
