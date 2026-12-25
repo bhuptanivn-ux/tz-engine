@@ -1,7 +1,10 @@
 // BAR THEORY golden files: golden/bar-theory/<STOCK>/prices.csv (daily OHLC)
 // plus, for each theory, the expected outputs:
 //   dtf-*    DTF BAR THEORY (default engine)
-//   barsl-*  BAR SL THEORY (engine option rearAfterBarSl, trades exitAtBarSl)
+//   barsl-*  BAR SL THEORY (engine option slRules, trades exitAtBarSl)
+//   sr-*     DTF SINGLE RED THEORY (engine slRules + singleRed, trades
+//            singleRed); "RED1→RED2" in the Cycle column marks the switch from
+//            single RED to double RED; that RED2 is also a trade exit
 //   *-events.md       the event table as shared (| Date | Cycle | TZ BUY | BAR |,
 //                     HH / LL and hidden events not shown; barsl-* also shows
 //                     the trade exit next to a BAR SL that closes a trade)
@@ -15,8 +18,8 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
-import { DtfBarTheoryEngine } from "../lib/dtfBarTheory";
-import { computeDtfBarTheoryTrades } from "../lib/dtfBarTheoryTrades";
+import { DtfBarTheoryEngine, type DtfBarTheoryOptions } from "../lib/dtfBarTheory";
+import { computeDtfBarTheoryTrades, type DtfBarTheoryTradeOptions } from "../lib/dtfBarTheoryTrades";
 import type { Day, HistoryRowLike } from "../lib/tzEngineWtf";
 
 const ROOT = join(__dirname, "..", "golden", "bar-theory");
@@ -57,31 +60,29 @@ const label = (seq: number, text: string) => {
 };
 
 // BAR SL THEORY (user): the trade exit is shown next to the BAR SL that
-// closes it -- TZ BUY ENTRY EXIT (trade entered at TZ BUY ENTRY, re-entries
-// included), BAR EXIT (entered at BAR ENTRY) or REAR EXIT (entered at REAR
-// ENTRY). Display only: events and trades are unchanged.
-const BAR_SL_EXITS = new Set(["BAR SL", "BAR SL2", "BAR SL3"]);
+// closes it (also TZ BUY SL, TZ BUY SL2 and the RED2 switch) -- TZ BUY ENTRY
+// EXIT (trade entered at TZ BUY ENTRY, re-entries included) or BAR EXIT
+// (entered at BAR ENTRY). Display only: events and trades are unchanged.
+const BAR_SL_EXITS = new Set(["BAR SL", "BAR SL2", "TZ BUY SL", "TZ BUY SL2", "RED2 EXIT"]);
 
-function exitLabels(rows: HistoryRowLike[]): Map<string, string> {
+function exitLabels(rows: HistoryRowLike[], topts: DtfBarTheoryTradeOptions = { exitAtBarSl: true }): Map<string, string> {
   const out = new Map<string, string>();
-  for (const t of computeDtfBarTheoryTrades(rows, { exitAtBarSl: true })) {
-    if (t.exitDate === null || t.exitBy === null || !BAR_SL_EXITS.has(t.exitBy)) continue;
-    const kind = t.entryKind.startsWith("BAR ENTRY")
-      ? "BAR EXIT"
-      : t.entryKind.startsWith("REAR ENTRY")
-        ? "REAR EXIT"
-        : "TZ BUY ENTRY EXIT";
-    out.set(`${t.exitDate}|${t.cycle}|${t.exitBy}`, kind);
+  for (const t of computeDtfBarTheoryTrades(rows, topts)) {
+    if (t.exitDate === null || t.exitBy === null) continue;
+    if (!BAR_SL_EXITS.has(t.exitBy)) continue;
+    const kind = t.entryKind.startsWith("BAR ENTRY") ? "BAR EXIT" : "TZ BUY ENTRY EXIT";
+    // A RED2 exit is shown next to the switch marker.
+    out.set(`${t.exitDate}|${t.cycle}|${t.exitBy === "RED2 EXIT" ? "RED1→RED2" : t.exitBy}`, kind);
   }
   return out;
 }
 
-function events(days: Day[], rearAfterBarSl: boolean, exits = new Map<string, string>()): { table: string; full: string } {
-  const e = new DtfBarTheoryEngine({ rearAfterBarSl });
+function events(days: Day[], opts: DtfBarTheoryOptions, exits = new Map<string, string>()): { table: string; full: string } {
+  const e = new DtfBarTheoryEngine(opts);
   const table = ["| Date | Cycle | TZ BUY | BAR |", "|---|---|---|---|"];
   const full = ["| Date | Events | Hidden |", "|---|---|---|"];
   for (let i = 1; i < days.length; i++) {
-    const hadTz = new Set(e.cycles.filter((c) => c.tz !== null).map((c) => c.seq));
+    const hadTz = new Set(e.cycles.filter((c) => c.tz !== null || c.stz !== null).map((c) => c.seq));
     const all = e.processTagged(days[i - 1], days[i]);
     const hidden = e.dayHidden;
     if (all.length || hidden.length) {
@@ -94,7 +95,7 @@ function events(days: Day[], rearAfterBarSl: boolean, exits = new Map<string, st
     const cols: string[][] = [[], [], []];
     for (const x of ev) {
       let k = 2;
-      if (/^TZ GREEN/.test(x.text)) k = 0;
+      if (/^(TZ GREEN|RED1→RED2)/.test(x.text)) k = 0;
       else if (/^(TZ BUY|INVALID TZ BUY|REAR A|REAR ENTRY$)/.test(x.text)) k = 1;
       else if (/^(RED|INVALID RED)/.test(x.text)) k = hadTz.has(x.seq) ? 2 : 0;
       cols[k].push(label(x.seq, x.text));
@@ -110,7 +111,7 @@ function events(days: Day[], rearAfterBarSl: boolean, exits = new Map<string, st
   return { table: table.join("\n") + "\n", full: full.join("\n") + "\n" };
 }
 
-function trades(rows: HistoryRowLike[], exitAtBarSl: boolean): string {
+function trades(rows: HistoryRowLike[], topts: DtfBarTheoryTradeOptions): string {
   const out = [
     "| # | Cycle | Entry date | Entry | Entry by | Exit date | Exit by | Exit | P/L |",
     "|---|---|---|---|---|---|---|---|---|",
@@ -118,7 +119,7 @@ function trades(rows: HistoryRowLike[], exitAtBarSl: boolean): string {
   let comp = 1;
   let n = 0;
   let wins = 0;
-  for (const t of computeDtfBarTheoryTrades(rows, { exitAtBarSl })) {
+  for (const t of computeDtfBarTheoryTrades(rows, topts)) {
     const entry = `${t.entryPrice.toFixed(2)}${t.entryGap ? " gap" : ""}`;
     if (t.pct === null) {
       out.push(`| open | ${letter(t.cycle)} | ${fmt(t.entryDate)} | ${entry} | ${t.entryKind} | – | still open | – | – |`);
@@ -149,14 +150,16 @@ for (const stock of readdirSync(ROOT).sort()) {
   const rows = readRows(prices);
   const days = toDays(rows);
   const outputs: Record<string, string> = {};
-  for (const [name, alt] of [
-    ["dtf", false],
-    ["barsl", true],
-  ] as const) {
-    const ev = events(days, alt, alt ? exitLabels(rows) : undefined);
+  const theories: [string, DtfBarTheoryOptions, DtfBarTheoryTradeOptions, boolean][] = [
+    ["dtf", {}, {}, false],
+    ["barsl", { slRules: true }, { exitAtBarSl: true }, true],
+    ["sr", { slRules: true, singleRed: true }, { singleRed: true }, true],
+  ];
+  for (const [name, opts, topts, showExits] of theories) {
+    const ev = events(days, opts, showExits ? exitLabels(rows, topts) : undefined);
     outputs[`${name}-events.md`] = ev.table;
     outputs[`${name}-events-full.md`] = ev.full;
-    outputs[`${name}-trades.md`] = trades(rows, alt);
+    outputs[`${name}-trades.md`] = trades(rows, topts);
   }
   for (const [file, text] of Object.entries(outputs)) {
     const path = join(dir, file);

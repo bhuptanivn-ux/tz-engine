@@ -1,7 +1,8 @@
-// BAR SL THEORY (user analysis): DTF BAR THEORY with every rule the same,
-// except REAR after BAR SL (engine option rearAfterBarSl) and trades that
-// exit at BAR SL and re-enter at REAR ENTRY / BAR ENTRY (exitAtBarSl).
-// The engine is shared, so any rule change in DTF BAR THEORY applies here too.
+// BAR SL THEORY (user analysis, double RED): the engine option slRules (one
+// reactivation of TZ BUY ENTRY / BAR ENTRY / TZ BUY / BAR, TZ BUY SL2 / BAR
+// SL2 end the cycle, no REAR, no DORMANT) and trades that exit at BAR SL and
+// re-enter at BAR ENTRY (exitAtBarSl). The engine and its helpers are shared
+// with DTF BAR THEORY and DTF SINGLE RED THEORY.
 
 import {
   computeDtfBarTheoryEvents,
@@ -12,11 +13,11 @@ import { computeDtfBarTheoryTrades, type DtfBarTheoryTrade } from "./dtfBarTheor
 import type { HistoryRowLike } from "./tzEngineWtf";
 
 export function computeBarSlTheoryEvents(rows: HistoryRowLike[]): Map<string, string> {
-  return computeDtfBarTheoryEvents(rows, { rearAfterBarSl: true });
+  return computeDtfBarTheoryEvents(rows, { slRules: true });
 }
 
 export function computeBarSlTheoryTaggedEvents(rows: HistoryRowLike[]): Map<string, TaggedEvent[]> {
-  return computeDtfBarTheoryTaggedEvents(rows, { rearAfterBarSl: true });
+  return computeDtfBarTheoryTaggedEvents(rows, { slRules: true });
 }
 
 export function computeBarSlTheoryTrades(rows: HistoryRowLike[]): DtfBarTheoryTrade[] {

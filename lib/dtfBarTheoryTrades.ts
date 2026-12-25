@@ -13,17 +13,24 @@
 //     if it does fall 0.20 or more below the open, the exit is the open - 0.20.
 // Prices come from DtfBarTheoryEngine.dayLevels; no costs.
 //
-// Analysis `exitAtBarSl` (user): the engine runs with rearAfterBarSl. Once BAR
-//   -> BAR ENTRY has confirmed, the trade exits at BAR SL (also BAR SL2, and as
-//   before TZ BUY ENTRY SL / BAR SL3 / TZ GREEN SL). A trade entered at REAR
-//   ENTRY exits at REAR ENTRY SL (REAR SL if it comes first). With no
-//   trade open, the next REAR ENTRY or BAR ENTRY re-enters (REAR's / BAR1's
-//   high + 0.20; previous high + 0.20 for a REAR ENTRY re-entry).
+// Analysis `exitAtBarSl` (user, BAR SL THEORY): the engine runs with slRules.
+//   Entry: the first TZ BUY ENTRY of the cycle; with no trade open the next
+//   TZ BUY ENTRY / BAR ENTRY (reactivations included) re-enters (BAR1's high
+//   + 0.20; previous high + 0.20 for a reactivation on a green candle).
+//   Exit: the first of TZ BUY ENTRY SL, TZ BUY SL, TZ BUY SL2, BAR SL, BAR
+//   SL2, TZ GREEN SL. BAR ENTRY SL is not an exit. No REAR.
+//
+// Analysis `singleRed` (user, DTF SINGLE RED THEORY; implies exitAtBarSl):
+//   the engine runs with slRules + singleRed. While a cycle is single RED a
+//   bare BAR SL (BAR1 SL before BAR ENTRY) is an exit too (the engine records
+//   its level only then), and so is the switch to double RED (RED1 -> RED2):
+//   at the completed RED1's low - 0.20 (gap-down rule as for every SL).
 
 import { DtfBarTheoryEngine } from "./dtfBarTheory";
 
 export interface DtfBarTheoryTradeOptions {
   exitAtBarSl?: boolean;
+  singleRed?: boolean;
 }
 import { THRESH, EPS, type Day, type HistoryRowLike } from "./tzEngineWtf";
 
@@ -50,17 +57,18 @@ export interface DtfBarTheoryTrade {
 }
 
 const EXITS = new Set(["TZ BUY ENTRY SL", "BAR SL3", "TZ GREEN SL"]);
-const EXITS_BAR_SL = new Set([...EXITS, "BAR SL", "BAR SL2", "REAR ENTRY SL", "REAR SL"]);
-const ENTRIES_BAR_SL = new Set(["TZ BUY ENTRY", "REAR ENTRY", "BAR ENTRY"]);
+const EXITS_SL_RULES = new Set(["TZ BUY ENTRY SL", "TZ BUY SL", "TZ BUY SL2", "BAR SL", "BAR SL2", "TZ GREEN SL", "RED2 EXIT"]);
+const ENTRIES_SL_RULES = new Set(["TZ BUY ENTRY", "BAR ENTRY"]);
 
 export function computeDtfBarTheoryTrades(rows: HistoryRowLike[], opts: DtfBarTheoryTradeOptions = {}): DtfBarTheoryTrade[] {
-  const alt = opts.exitAtBarSl === true;
-  const entries = alt ? ENTRIES_BAR_SL : new Set(["TZ BUY ENTRY"]);
-  const exits = alt ? EXITS_BAR_SL : EXITS;
+  const single = opts.singleRed === true;
+  const alt = opts.exitAtBarSl === true || single;
+  const entries = alt ? ENTRIES_SL_RULES : new Set(["TZ BUY ENTRY"]);
+  const exits = alt ? EXITS_SL_RULES : EXITS;
   const days: Day[] = rows
     .filter((r) => r.open !== null && r.high !== null && r.low !== null && r.close !== null)
     .map((r) => ({ date: r.date, o: r.open as number, h: r.high as number, l: r.low as number, c: r.close as number }));
-  const engine = new DtfBarTheoryEngine({ rearAfterBarSl: alt });
+  const engine = new DtfBarTheoryEngine({ slRules: alt, singleRed: single });
   const open = new Map<number, DtfBarTheoryTrade>();
   const trades: DtfBarTheoryTrade[] = [];
   for (let i = 1; i < days.length; i++) {

@@ -176,6 +176,10 @@ export class Tier {
 
 export class Red {
   active = true;
+  /** singleRed: this RED1 arms the next green candle (TZ BUY / BAR). The
+   * green candle that uses it or an ENTRY disarms it; it stays alive for
+   * RED1 -> RED2 until its INVALID RED1. */
+  armed = true;
   constructor(public refHigh: number, public refLow: number) {}
 }
 
@@ -349,7 +353,99 @@ export class Cycle {
    * when a later cycle reaches TZ BUY ENTRY, or by its own rules (TZ BUY SL 2,
    * TZ GREEN SL, TZ BUY SL of the reactivated TZ BUY). */
   parked = false;
+  /** slRules (double RED): the reactivated TZ BUY hit SL after its TZ BUY
+   * ENTRY: the cycle no longer stops a new cycle (it still waits for RED1 ->
+   * RED2 -> BAR); a new TZ GREEN ends it. A BAR1 makes it blocking again. */
+  yields = false;
+  /** slRules: the TZ level (TZ BUY, TZ BUY ENTRY, BARs). */
+  stz: SlTz | null = null;
+  /** singleRed: the cycle is still single RED (until RED1 -> RED2). */
+  single = false;
+  /** singleRed: TZ BUY SL2 / BAR SL2 confirmed: no more single-RED events;
+   * the cycle waits for RED1 -> RED2 (the switch) or TZ GREEN SL. */
+  dead = false;
+  /** singleRed: BAR numbers used before the switch (numbering continues). */
+  barGenCarry = 0;
+  /** singleRed: a TZ BUY has formed in this cycle. */
+  hadTz = false;
+  /** singleRed: the live RED1s -- the earlier one and any nested RED1. Each
+   * lives until its INVALID RED1; a RED2 of any of them is the switch. */
+  sreds: Red[] = [];
   constructor(public seq: number, public refHigh: number, public refLow: number) {}
+}
+
+/** slRules: one BAR (BAR1 + BAR ENTRY). */
+export class SlBar {
+  entry: Tier | null = null;
+  /** The one BAR ENTRY reactivation after BAR ENTRY SL is used. */
+  entryReact = false;
+  /** BAR ENTRY SL candle: BAR ENTRY SL2 is an SL below its low. */
+  entrySlRef: Tier | null = null;
+  /** BAR ENTRY cannot come back (BAR ENTRY SL2, or the reactivated one hit SL). */
+  entryDone = false;
+  /** A newer BAR1 formed after this BAR's BAR ENTRY SL: no reactivation. */
+  noReentry = false;
+  /** BAR ENTRY SL has fired at least once (4% rule on BAR SL, double RED). */
+  entrySlFired = false;
+  /** BAR1's low when BAR ENTRY first formed: the original BAR SL (4% rule). */
+  slOrig: number | null = null;
+  /** BAR1's low when it formed: the original bare BAR SL (single RED 4% rule). */
+  readonly origLow: number;
+  constructor(
+    public label: string,
+    public refHigh: number,
+    public refLow: number,
+    /** The BAR reactivated after a BAR SL (its own BAR SL allows no more). */
+    public react: boolean,
+  ) {
+    this.origLow = refLow;
+  }
+}
+
+/** slRules: the TZ level of a cycle. */
+export class SlTz {
+  s1: Stage1;
+  /** Bare TZ BUY SL: TZ BUY again on the next green candle. */
+  bareSl = false;
+  entry: Tier | null = null;
+  /** The one TZ BUY ENTRY reactivation after TZ BUY ENTRY SL is used. */
+  entryReact = false;
+  /** TZ BUY ENTRY SL candle: TZ BUY ENTRY SL2 is an SL below its low. */
+  entrySlRef: Tier | null = null;
+  /** TZ BUY ENTRY cannot come back (SL2, or the reactivated one hit SL). */
+  entryDone = false;
+  /** TZ BUY SL after TZ BUY ENTRY: the SL candle (TZ BUY SL2 below its low). */
+  buySl: Tier | null = null;
+  /** TZ BUY reactivations after TZ BUY SL (double RED: one). */
+  buyReact = 0;
+  /** Double RED: the reactivated TZ BUY hit SL: BAR only, after RED1 -> RED2. */
+  noTzBuy = false;
+  bars: SlBar[] = [];
+  barGen = 0;
+  /** Bare BAR SL: BAR again on the next green candle (same label). */
+  barFree: { label: string; react: boolean } | null = null;
+  /** BAR SL (after BAR ENTRY): its candle (BAR SL2 below its low) and
+   * whether the one reactivation (BAR on the next green candle) is allowed. */
+  barSlWait: { label: string; cand: Tier; react: boolean } | null = null;
+  /** Double RED: the RED gate after an ENTRY, and RED2 done (arms BAR1). */
+  redSeek = false;
+  red: Red | null = null;
+  red2 = false;
+  sarRef: number | null = null;
+  constructor(refHigh: number, refLow: number) {
+    this.s1 = new Stage1("TZ BUY", refHigh, refLow);
+  }
+
+  /** TZ BUY ENTRY SL / TZ BUY SL / a new TZ BUY: the BAR stage restarts.
+   * The BAR SL candle (BAR SL2) stays live until the next TZ BUY / BAR. */
+  dropBars(newTzBuy = false): void {
+    this.bars = [];
+    this.barFree = null;
+    if (newTzBuy) this.barSlWait = null;
+    this.redSeek = false;
+    this.red = null;
+    this.red2 = false;
+  }
 }
 
 /** One event, attributed to the house (Cycle.seq) that produced it. */
@@ -382,6 +478,47 @@ export interface DtfBarTheoryOptions {
    *     with REAR ENTRY makes no REAR ENTRY re-entry; it stays live for REAR SL
    *     until the new BAR -> BAR ENTRY. */
   rearAfterBarSl?: boolean;
+  /** BAR SL THEORY (user, Dec 2026; double RED) -- also the double-RED part
+   * of DTF SINGLE RED THEORY. Its own path through the engine; DTF BAR
+   * THEORY is not affected. Same TZ GREEN / RED1 -> RED2 / TZ BUY / BAR
+   * vocabulary, but:
+   *   TZ BUY ENTRY SL / BAR ENTRY SL: the ENTRY again on the next green
+   *     candle, once. ENTRY SL2 (an SL below the ENTRY SL candle's low) or
+   *     the reactivated ENTRY hitting SL: no more; wait for RED1 -> RED2
+   *     (then BAR -> BAR ENTRY, even with TZ BUY ENTRY SL'd) or TZ BUY SL /
+   *     BAR SL. A RED2 after BAR ENTRY SL: the next green candle is a new BAR1.
+   *   TZ BUY SL / BAR SL (after their ENTRY): an exit; TZ BUY / BAR again on
+   *     the next green candle, once. The reactivated one hitting SL: wait for
+   *     RED1 -> RED2, then BAR (not TZ BUY); after the reactivated TZ BUY SL
+   *     a new cycle may start meanwhile, and its TZ GREEN ends this one.
+   *   TZ BUY SL2 / BAR SL2 (an SL below the TZ BUY SL / BAR SL candle's low,
+   *     until the next TZ BUY / BAR): the cycle ends; a new cycle starts
+   *     with TZ GREEN.
+   *   Bare TZ BUY SL / bare BAR SL: TZ BUY / BAR again on the next green
+   *     candle. While a BAR1 is bare no other BAR forms (only its BAR ENTRY).
+   *   No REAR, no DORMANT, no BAR SL3, no INVALID BAR SL. */
+  slRules?: boolean;
+  /** DTF SINGLE RED THEORY (with slRules): every cycle starts single RED and
+   * can switch to double RED (slRules) once, never back.
+   *   RED1s: a RED1 stays alive until its INVALID RED1 (any later day); a
+   *     RED1 candle while one is alive is a nested RED1. A RED2 of any live
+   *     RED1 is the switch: an exit ("RED2 EXIT" at that RED1's low), and the
+   *     cycle restarts at TZ BUY as double RED.
+   *   A RED1 arms one green candle: TZ BUY (no TZ level yet) or a new BAR1
+   *     (TZ BUY ENTRY active, no bare BAR1), even if that candle also
+   *     invalidates it. TZ BUY ENTRY / BAR ENTRY disarm the RED1s before them.
+   *   TZ BUY ENTRY SL: once again on the next green candle; then (or after
+   *     TZ BUY ENTRY SL2) only TZ BUY SL -> TZ BUY or the switch. TZ BUY SL:
+   *     TZ BUY again on the next green candle, no limit, until TZ BUY SL2.
+   *   BAR ENTRY SL: once again on the next green candle, unless a RED1 arms a
+   *     new BAR1; then (or after BAR ENTRY SL2) a RED1 for a new BAR, or BAR
+   *     SL. BAR SL: an exit; BAR again on the next green candle, once; then
+   *     a RED1 is needed. Bare BAR SL: an exit; BAR again on the next green
+   *     candle (any number of times). The 4% rule covers BAR SL and the bare
+   *     BAR SL from the start. No SAR.
+   *   TZ BUY SL2 / BAR SL2: no more single-RED events; the cycle waits for
+   *     the switch or TZ GREEN SL (the only end of a single-RED cycle). */
+  singleRed?: boolean;
 }
 
 /** The REAR after BAR SL (DtfBarTheoryOptions.rearAfterBarSl). */
@@ -406,9 +543,17 @@ export class DtfBarTheoryEngine {
   private seq = 0;
   private cur: Cycle | null = null;
   private readonly rearAfterBarSl: boolean;
+  private readonly slRules: boolean;
+  private readonly singleRed: boolean;
+  /** singleRed: today is a green candle after an armed RED1. */
+  private redArm = false;
+  /** singleRed: the RED1 that formed today. */
+  private newRed: Red | null = null;
 
   constructor(opts: DtfBarTheoryOptions = {}) {
     this.rearAfterBarSl = opts.rearAfterBarSl === true;
+    this.slRules = opts.slRules === true;
+    this.singleRed = this.slRules && opts.singleRed === true;
   }
 
   /** After a BAR SL / BAR SL 2: BAR on the next green candle, or (with
@@ -494,10 +639,13 @@ export class DtfBarTheoryEngine {
     this.dayHidden = this.dayHidden.filter((d) => !silent(d.seq));
 
     // A new house may start when no shown house is live outside an open race.
-    const blocking = this.cycles.some((c) => c.active && !c.dormant && !c.parked && !c.race?.open);
+    const blocking = this.cycles.some((c) => c.active && !c.dormant && !c.parked && !c.yields && !c.race?.open);
     if (!blocking && greenTz(prev, cur)) {
       this.seq += 1;
       const fresh = new Cycle(this.seq, cur.h, cur.l);
+      fresh.single = this.singleRed;
+      // slRules: a yielding cycle ends when the new cycle starts.
+      for (const c of this.cycles) if (c.active && c.yields) c.active = false;
       this.cycles.push(fresh);
       ev.push({ seq: fresh.seq, text: "TZ GREEN" });
     }
@@ -529,6 +677,7 @@ export class DtfBarTheoryEngine {
 
   // -----------------------------------------------------------------
   private evalHouse(cyc: Cycle, prev: Day, cur: Day): string[] {
+    if (this.slRules) return this.evalHouseSl(cyc, prev, cur);
     const ev: string[] = [];
     const tz = cyc.tz;
     if (cur.h > cyc.refHigh) cyc.refHigh = cur.h; // TZ GREEN HH: not recorded
@@ -1344,6 +1493,535 @@ export class DtfBarTheoryEngine {
     }
     if (cur.h > lin.barTop) lin.barTop = cur.h;
     return false;
+  }
+
+  // =================================================================
+  // slRules: BAR SL THEORY (double RED) and DTF SINGLE RED THEORY
+  // (see DtfBarTheoryOptions.slRules). The DTF BAR THEORY path above is not
+  // used for these cycles; the helpers (green candle, SL, LL, RED1 / RED2,
+  // the 4% rule) are shared.
+  // =================================================================
+
+  /** singleRed: the green candle after RED1 formed TZ BUY / BAR1. The RED1
+   * stays alive for RED2; it arms nothing more. */
+  private useRed(cyc: Cycle): void {
+    if (!cyc.single || !this.redArm) return;
+    for (const r of cyc.sreds) r.armed = false;
+    this.redArm = false;
+  }
+
+  /** singleRed: an ENTRY formed: a new RED1 is needed (the live ones still
+   * count for RED2). */
+  private disarm(cyc: Cycle): void {
+    if (!cyc.single) return;
+    for (const r of cyc.sreds) if (r !== this.newRed) r.armed = false;
+    if (!cyc.sreds.some((r) => r.armed)) this.redArm = false;
+  }
+
+  /** TZ BUY SL2 / BAR SL2: a double-RED cycle ends; a single-RED cycle has
+   * no more single-RED events (it waits for RED1 -> RED2 or TZ GREEN SL). */
+  private endSl(cyc: Cycle): void {
+    if (cyc.single) {
+      cyc.dead = true;
+      cyc.stz = null;
+    } else cyc.active = false;
+  }
+
+  private startGate(tz: SlTz): void {
+    tz.redSeek = true;
+    tz.red = null;
+  }
+
+  private evalHouseSl(cyc: Cycle, prev: Day, cur: Day): string[] {
+    const ev: string[] = [];
+    if (cur.h > cyc.refHigh) cyc.refHigh = cur.h; // TZ GREEN HH: not recorded
+    // Double RED before TZ BUY: the live RED1 first, as in DTF BAR THEORY.
+    let redEv: string[] | null = null;
+    if (!cyc.single && cyc.stz === null && cyc.red !== null && cyc.red.active) {
+      redEv = this.evalRed(cyc.red, prev, cur);
+      if (redEv.includes("INVALID RED1")) cyc.red = null;
+    }
+    if (isSl(cur, cyc.refLow)) {
+      cyc.active = false;
+      cyc.greenSlToday = true;
+      this.level("TZ GREEN SL", cyc.refLow);
+      return ["TZ GREEN SL"];
+    }
+    const low = quietLl(cur, cyc.refLow);
+    if (low !== null) {
+      cyc.refLow = low;
+      if (cyc.stz === null || !cyc.stz.s1.alive) ev.push("TZ GREEN LL");
+    }
+    const g = greenTz(prev, cur);
+    if (cyc.single) {
+      this.newRed = null;
+      // Not a green candle: the RED1s first (a RED2 of any live RED1 is the
+      // switch). A RED1 candle that is no RED2 is a nested RED1.
+      if (!g) {
+        const r = this.evalSingleReds(cyc, prev, cur);
+        if (r.includes("RED2")) {
+          ev.push(...r);
+          this.switchToDouble(cyc, cur, ev);
+          return ev;
+        }
+        ev.push(...r);
+        if (isRed1(prev, cur)) {
+          this.newRed = new Red(cur.h, cur.l);
+          cyc.sreds.push(this.newRed);
+          ev.push("RED1");
+        }
+      }
+      this.redArm = g && cyc.sreds.some((r) => r.armed);
+      if (!cyc.dead) {
+        if (cyc.stz === null) {
+          if (this.redArm) {
+            cyc.stz = new SlTz(cur.h, cur.l);
+            cyc.hadTz = true;
+            this.useRed(cyc);
+            ev.push("TZ BUY");
+          }
+        } else ev.push(...this.evalTzSl(cyc, cyc.stz, prev, cur));
+      }
+      // A green candle: the RED1s after TZ BUY / BAR (INVALID RED1 possible).
+      if (g) ev.push(...this.evalSingleReds(cyc, prev, cur));
+      return ev;
+    }
+    if (cyc.stz === null) {
+      if (redEv !== null) ev.push(...redEv);
+      else if (cyc.red === null) {
+        if (isRed1(prev, cur)) {
+          cyc.red = new Red(cur.h, cur.l);
+          ev.push("RED1");
+        }
+      } else if (g) {
+        cyc.stz = new SlTz(cur.h, cur.l);
+        cyc.stz.barGen = cyc.barGenCarry;
+        ev.push("TZ BUY");
+      }
+      return ev;
+    }
+    ev.push(...this.evalTzSl(cyc, cyc.stz, prev, cur));
+    return ev;
+  }
+
+  /** singleRed: today's candle against every live RED1 (INVALID RED1 drops
+   * that one). Each event once; "RED2" when any of them completes. */
+  private evalSingleReds(cyc: Cycle, prev: Day, cur: Day): string[] {
+    const out: string[] = [];
+    for (const red of [...cyc.sreds]) {
+      const r = this.evalRed(red, prev, cur);
+      if (r.includes("RED2")) {
+        cyc.red = red; // completed: the next green candle is TZ BUY (double RED)
+        return [...out.filter((x) => x !== "RED1 LL"), "RED2"];
+      }
+      if (r.includes("INVALID RED1")) cyc.sreds = cyc.sreds.filter((x) => x !== red);
+      for (const x of r) if (!out.includes(x)) out.push(x);
+    }
+    return out;
+  }
+
+  /** singleRed: RED1 -> RED2 completed today: an exit, and the switch to
+   * double RED for good; the cycle restarts at TZ BUY. */
+  private switchToDouble(cyc: Cycle, cur: Day, ev: string[]): void {
+    cyc.single = false;
+    cyc.sreds = [];
+    cyc.dead = false;
+    const old = cyc.stz;
+    cyc.stz = null;
+    if (old !== null) cyc.barGenCarry = old.barGen;
+    if (old !== null || cyc.hadTz) ev.push("RED1→RED2");
+    if (old !== null && cyc.red !== null) this.level("RED2 EXIT", cyc.red.refLow);
+    void cur;
+  }
+
+  /** BAR SL2 first: a decisive close below the BAR SL candle's low (BAR SL
+   * LL lowers it), live until the next TZ BUY / BAR, ends the cycle (single
+   * RED: no more single-RED events) even when TZ BUY ENTRY SL / TZ BUY SL
+   * comes the same day (both shown). */
+  private evalTzSl(cyc: Cycle, tz: SlTz, prev: Day, cur: Day): string[] {
+    const w = tz.barSlWait;
+    let sl2: string | null = null;
+    if (w !== null) {
+      if (isSl(cur, w.cand.refLow)) {
+        tz.barSlWait = null;
+        sl2 = `BAR SL2(${w.label})`;
+        this.level("BAR SL2", w.cand.refLow);
+      } else {
+        const l = quietLl(cur, w.cand.refLow);
+        if (l !== null) w.cand.refLow = l;
+      }
+    }
+    const ev = this.evalTzSlDay(cyc, tz, prev, cur);
+    if (sl2 === null) return ev;
+    this.endSl(cyc);
+    return [sl2, ...ev];
+  }
+
+  private evalTzSlDay(cyc: Cycle, tz: SlTz, prev: Day, cur: Day): string[] {
+    const single = cyc.single;
+    const g = greenTz(prev, cur);
+    const ev: string[] = [];
+
+    // SAR (double RED; recorded only): a decisive close below the latest
+    // RED2's low, until the new BAR -> BAR ENTRY.
+    if (!single && tz.sarRef !== null) {
+      if (isSl(cur, tz.sarRef)) {
+        ev.push("SAR");
+        tz.sarRef = null;
+      } else {
+        const sl = quietLl(cur, tz.sarRef);
+        if (sl !== null) tz.sarRef = sl;
+      }
+    }
+
+    // Bare TZ BUY SL: TZ BUY again on the next green candle (no limit).
+    if (tz.bareSl) {
+      if (g) {
+        tz.bareSl = false;
+        tz.s1 = new Stage1("TZ BUY", cur.h, cur.l);
+        this.useRed(cyc);
+        ev.push("TZ BUY");
+      }
+      return ev;
+    }
+
+    // TZ BUY SL after TZ BUY ENTRY: TZ BUY SL2 (an SL below that candle's
+    // low) ends; otherwise TZ BUY again on the next green candle -- no limit
+    // in single RED, once in double RED (then BAR only, after RED1 -> RED2).
+    if (tz.buySl !== null) {
+      const b = tz.buySl;
+      if (isSl(cur, b.refLow)) {
+        tz.buySl = null;
+        this.level("TZ BUY SL2", b.refLow);
+        this.endSl(cyc);
+        return [...ev, "TZ BUY SL2"];
+      }
+      const bl = quietLl(cur, b.refLow);
+      if (bl !== null) {
+        b.refLow = bl;
+        ev.push("TZ BUY SL LL");
+      }
+      if (!tz.noTzBuy) {
+        if (g) {
+          tz.buySl = null;
+          tz.buyReact += 1;
+          tz.s1 = new Stage1("TZ BUY", cur.h, cur.l);
+          tz.entry = null;
+          tz.entryReact = false;
+          tz.entrySlRef = null;
+          tz.entryDone = false;
+          tz.dropBars(true);
+          this.useRed(cyc);
+          ev.push("TZ BUY");
+        }
+        return ev;
+      }
+    }
+
+    const s1 = tz.s1;
+    if (s1.alive && tz.entry === null) {
+      // TZ BUY ENTRY: breakout over TZ BUY's high.
+      if (breaksRef(prev, cur, s1.refHigh) && openOk(cur)) {
+        this.level("TZ BUY ENTRY", s1.refHigh);
+        tz.entry = new Tier(cur.h, cur.l);
+        s1.refHigh = cur.h;
+        this.startGate(tz);
+        this.disarm(cyc);
+        return [...ev, "TZ BUY ENTRY"];
+      }
+      const slNow = isSl(cur, s1.refLow);
+      if (cur.h > s1.refHigh) {
+        s1.refHigh = cur.h;
+        if (!slNow) ev.push("TZ BUY HH");
+      }
+      const l1 = quietLl(cur, s1.refLow);
+      if (l1 !== null) {
+        s1.refLow = l1;
+        ev.push("TZ BUY LL");
+      }
+      if (slNow) {
+        s1.alive = false;
+        tz.bareSl = true;
+        ev.push("TZ BUY SL");
+      }
+      return ev;
+    }
+
+    if (s1.alive && tz.entry !== null) {
+      // TZ BUY SL after TZ BUY ENTRY (with TZ BUY ENTRY SL if still open).
+      const e = tz.entry;
+      const slNow = isSl(cur, s1.refLow);
+      if (cur.h > s1.refHigh) s1.refHigh = cur.h;
+      const l1 = quietLl(cur, s1.refLow);
+      if (l1 !== null) {
+        s1.refLow = l1;
+        ev.push("TZ BUY LL");
+      }
+      if (slNow) {
+        if (!e.sl) {
+          ev.push("TZ BUY ENTRY SL");
+          this.level("TZ BUY ENTRY SL", entrySlLevel(e, cur));
+        }
+        ev.push("TZ BUY SL");
+        this.level("TZ BUY SL", s1.refLow);
+        s1.alive = false;
+        tz.buySl = new Tier(cur.h, cur.l);
+        tz.dropBars();
+        if (!single && tz.buyReact >= 1) {
+          // The reactivated TZ BUY hit SL: BAR after RED1 -> RED2, unless a
+          // new cycle starts first (user rule).
+          tz.noTzBuy = true;
+          cyc.yields = true;
+          this.startGate(tz);
+        }
+        return ev;
+      }
+      if (!e.sl) {
+        const eRef = entrySlLevel(e, cur);
+        const eSl = isSl(cur, eRef);
+        if (cur.h > e.refHigh) {
+          e.refHigh = cur.h;
+          if (!eSl) ev.push("TZ BUY ENTRY HH");
+        }
+        const el = quietLl(cur, e.refLow);
+        if (el !== null) {
+          e.refLow = el;
+          ev.push("TZ BUY ENTRY LL");
+        }
+        if (eSl) {
+          // TZ BUY ENTRY SL: TZ BUY ENTRY again on the next green candle,
+          // once. The reactivated one hitting SL (or TZ BUY ENTRY SL2): wait
+          // for TZ BUY SL -> TZ BUY, or RED1 -> RED2 (single: the switch;
+          // double: BAR -> BAR ENTRY).
+          e.sl = true;
+          ev.push("TZ BUY ENTRY SL");
+          this.level("TZ BUY ENTRY SL", eRef);
+          tz.dropBars();
+          if (tz.entryReact) {
+            tz.entryDone = true;
+            if (!single) this.startGate(tz);
+          } else tz.entrySlRef = new Tier(cur.h, cur.l);
+          return ev;
+        }
+      } else if (!tz.entryDone) {
+        const r = tz.entrySlRef;
+        if (r !== null && isSl(cur, r.refLow)) {
+          tz.entryDone = true;
+          tz.entrySlRef = null;
+          if (!single) this.startGate(tz);
+          return [...ev, "TZ BUY ENTRY SL2"];
+        }
+        if (r !== null) {
+          const rl = quietLl(cur, r.refLow);
+          if (rl !== null) r.refLow = rl;
+        }
+        if (g) {
+          tz.entryReact = true;
+          tz.entrySlRef = null;
+          this.level("TZ BUY ENTRY", prev.h, true); // re-entry: trigger = previous high
+          tz.entry = new Tier(cur.h, cur.l);
+          this.startGate(tz);
+          this.disarm(cyc);
+          ev.push("TZ BUY ENTRY");
+        }
+        return ev;
+      }
+    }
+
+    // BAR stage: while TZ BUY ENTRY is active; in double RED also once TZ BUY
+    // ENTRY cannot come back or the reactivated TZ BUY hit SL.
+    const e = tz.entry;
+    const barOk = (s1.alive && e !== null && !e.sl) || (!single && (tz.entryDone || tz.noTzBuy));
+    if (!barOk) return ev;
+    const bar = this.evalBarsSl(cyc, tz, prev, cur);
+    ev.push(...bar);
+    if (cyc.dead || !cyc.active) return ev;
+    if (bar.some(isBarEntryEvent)) tz.sarRef = null;
+    if (!single) ev.push(...this.evalGateSl(tz, prev, cur));
+    return ev;
+  }
+
+  /** Double RED: the RED gate (RED1 -> RED2) after an ENTRY; RED2 arms BAR1. */
+  private evalGateSl(tz: SlTz, prev: Day, cur: Day): string[] {
+    if (!tz.redSeek) return [];
+    if (tz.red === null) {
+      if (isRed1(prev, cur)) {
+        tz.red = new Red(cur.h, cur.l);
+        return ["RED1"];
+      }
+      return [];
+    }
+    const r = this.evalRed(tz.red, prev, cur);
+    if (r.includes("RED2")) {
+      tz.red2 = true;
+      tz.sarRef = cur.l;
+      tz.redSeek = false;
+      tz.red = null;
+    } else if (r.includes("INVALID RED1")) tz.red = null;
+    return r;
+  }
+
+  /** BAR SL of a BAR: BAR1's low; the 4% rule from the start in single RED
+   * (bare BAR SL included), in double RED once its BAR ENTRY SL has fired. */
+  private slBarLevel(lin: SlBar, cur: Day, single: boolean): number {
+    const o = lin.entry === null ? (single ? lin.origLow : null) : single || lin.entrySlFired ? lin.slOrig : null;
+    if (o === null) return lin.refLow;
+    const low = cur.l < lin.refLow ? cur.l : lin.refLow;
+    return o - low >= SL_EXTENSION * o - EPS ? o : lin.refLow;
+  }
+
+  private evalBarsSl(cyc: Cycle, tz: SlTz, prev: Day, cur: Day): string[] {
+    const single = cyc.single;
+    const g = greenTz(prev, cur);
+    const ev: string[] = [];
+
+    // (BAR SL2 and BAR SL LL: see evalTzSl.)
+    const w = tz.barSlWait;
+
+    // BAR SL of a BAR that reached BAR ENTRY (BAR ENTRY SL included): an exit.
+    // The next green candle is BAR again, once (the reactivated BAR's own BAR
+    // SL needs RED1 (single) / RED1 -> RED2 (double) for the next BAR).
+    for (const lin of [...tz.bars].reverse()) {
+      if (lin.entry === null) continue;
+      const level = this.slBarLevel(lin, cur, single);
+      if (!isSl(cur, level)) continue;
+      if (!lin.entry.sl) {
+        lin.entry.sl = true;
+        ev.push(`BAR ENTRY SL(${lin.label})`);
+      }
+      ev.push(`BAR SL(${lin.label})`);
+      this.level("BAR SL", level);
+      tz.barSlWait = { label: lin.label, cand: new Tier(cur.h, cur.l), react: !lin.react };
+      tz.bars = [];
+      tz.barFree = null;
+      return ev;
+    }
+    // BAR1 LL after BAR ENTRY: a day below BAR1's low that closes above it
+    // lowers the BAR SL level (no SL).
+    for (const lin of tz.bars) {
+      if (lin.entry === null) continue;
+      const l = quietLl(cur, lin.refLow);
+      if (l !== null) {
+        lin.refLow = l;
+        ev.push(`BAR1 LL(${lin.label})`);
+      }
+    }
+
+    // A new BAR1 on a green candle: after a bare BAR SL (BAR again), the one
+    // reactivation after BAR SL, or RED1 (single) / RED1 -> RED2 (double).
+    // While a BAR1 is bare, no other BAR forms (only its BAR ENTRY).
+    const hasBare = tz.bars.some((l) => l.entry === null);
+    const armed = single ? this.redArm : tz.red2;
+    const react = w !== null && w.react && tz.barSlWait === w;
+    if (g && !hasBare && (tz.barFree !== null || react || armed)) {
+      let label: string;
+      let isReact = false;
+      if (tz.barFree !== null) {
+        label = tz.barFree.label;
+        isReact = tz.barFree.react;
+      } else if (react && !armed) {
+        label = w!.label;
+        isReact = true;
+      } else {
+        tz.barGen += 1;
+        label = String(tz.barGen);
+      }
+      tz.bars = tz.bars.filter((l) => l.entry !== null);
+      for (const l of tz.bars) if (l.entry!.sl) l.noReentry = true;
+      tz.bars.push(new SlBar(label, cur.h, cur.l, isReact));
+      tz.barFree = null;
+      tz.barSlWait = null;
+      tz.red2 = false;
+      cyc.yields = false;
+      this.useRed(cyc);
+      ev.push(`BAR1(${label})`);
+      return ev;
+    }
+
+    // Newest first: a BAR ENTRY superseded today by the next one has no events.
+    for (const lin of [...tz.bars].reverse()) {
+      if (!tz.bars.includes(lin)) continue;
+      const L = lin.label;
+      if (lin.entry === null) {
+        if (breaksRef(prev, cur, lin.refHigh) && openOk(cur)) {
+          const earlier = tz.bars.find((x) => x !== lin && x.entry !== null);
+          const name = earlier !== undefined && earlier.entry!.sl ? "BAR 2" : "BAR ENTRY";
+          this.level("BAR ENTRY", lin.refHigh);
+          lin.slOrig = lin.refLow;
+          lin.entry = new Tier(cur.h, cur.l);
+          tz.bars = [lin];
+          this.startGate(tz);
+          this.disarm(cyc);
+          tz.sarRef = null;
+          ev.push(`${name}(${L})`);
+          break;
+        }
+        // Bare BAR SL: BAR again on the next green candle (single RED: an exit).
+        const level = this.slBarLevel(lin, cur, single);
+        const slNow = isSl(cur, level);
+        if (cur.h > lin.refHigh) {
+          lin.refHigh = cur.h;
+          if (!slNow) ev.push(`BAR1 HH(${L})`);
+        }
+        const l = quietLl(cur, lin.refLow);
+        if (l !== null) {
+          lin.refLow = l;
+          ev.push(`BAR1 LL(${L})`);
+        }
+        if (slNow) {
+          tz.bars = tz.bars.filter((x) => x !== lin);
+          tz.barFree = { label: L, react: lin.react };
+          if (single) this.level("BAR SL", level);
+          ev.push(`BAR SL(${L})`);
+        }
+        continue;
+      }
+      const b = lin.entry;
+      if (!b.sl) {
+        const ref = entrySlLevel(b, cur);
+        const slNow = isSl(cur, ref);
+        if (cur.h > b.refHigh) {
+          b.refHigh = cur.h;
+          if (!slNow) ev.push(`BAR ENTRY HH(${L})`);
+        }
+        const l = quietLl(cur, b.refLow);
+        if (l !== null) {
+          b.refLow = l;
+          ev.push(`BAR ENTRY LL(${L})`);
+        }
+        if (slNow) {
+          // BAR ENTRY SL: BAR ENTRY again on the next green candle, once.
+          b.sl = true;
+          lin.entrySlFired = true;
+          ev.push(`BAR ENTRY SL(${L})`);
+          if (lin.entryReact) lin.entryDone = true;
+          else lin.entrySlRef = new Tier(cur.h, cur.l);
+        }
+        continue;
+      }
+      if (lin.entryDone || lin.noReentry) continue;
+      const r = lin.entrySlRef;
+      if (r !== null && isSl(cur, r.refLow)) {
+        lin.entryDone = true;
+        lin.entrySlRef = null;
+        ev.push(`BAR ENTRY SL2(${L})`);
+        continue;
+      }
+      if (r !== null) {
+        const rl = quietLl(cur, r.refLow);
+        if (rl !== null) r.refLow = rl;
+      }
+      if (g) {
+        lin.entryReact = true;
+        lin.entrySlRef = null;
+        this.level("BAR ENTRY", prev.h, true);
+        lin.entry = new Tier(cur.h, cur.l);
+        this.startGate(tz);
+        this.disarm(cyc);
+        ev.push(`BAR ENTRY(${L})`);
+      }
+    }
+    return ev;
   }
 }
 
