@@ -402,6 +402,16 @@ export class SlBar {
   }
 }
 
+/** slRules: a BAR SL level -- the BAR SL candle's low (LL lowers it) for BAR
+ * SL2 / BAR SL again, and its high as the running high for INVALID BAR SL. */
+export class SlLevel {
+  /** INVALID BAR SL (hidden): high >= running high + 0.20 and close >= it. */
+  invalid = false;
+  /** A BAR ENTRY formed after this level: with `invalid`, the level is dead. */
+  newerEntry = false;
+  constructor(public label: string, public refHigh: number, public refLow: number) {}
+}
+
 /** slRules: the TZ level of a cycle. */
 export class SlTz {
   s1: Stage1;
@@ -424,9 +434,12 @@ export class SlTz {
   barGen = 0;
   /** Bare BAR SL: BAR again on the next green candle (same label). */
   barFree: { label: string; react: boolean } | null = null;
-  /** BAR SL (after BAR ENTRY): its candle (BAR SL2 below its low) and
-   * whether the one reactivation (BAR on the next green candle) is allowed. */
-  barSlWait: { label: string; cand: Tier; react: boolean } | null = null;
+  /** After BAR SL (after BAR ENTRY) / BAR SL again: BAR on the next green
+   * candle when `react` (the one reactivation), until the next BAR. */
+  barSlWait: { label: string; react: boolean } | null = null;
+  /** Live BAR SL levels (BAR SL candles): BAR SL2 / INVALID BAR SL / BAR SL
+   * again, as in the earlier BAR SL THEORY. */
+  slLevels: SlLevel[] = [];
   /** Double RED: the RED gate after an ENTRY, and RED2 done (arms BAR1). */
   redSeek = false;
   red: Red | null = null;
@@ -441,7 +454,10 @@ export class SlTz {
   dropBars(newTzBuy = false): void {
     this.bars = [];
     this.barFree = null;
-    if (newTzBuy) this.barSlWait = null;
+    if (newTzBuy) {
+      this.barSlWait = null;
+      this.slLevels = [];
+    }
     this.redSeek = false;
     this.red = null;
     this.red2 = false;
@@ -491,12 +507,18 @@ export interface DtfBarTheoryOptions {
    *     the next green candle, once. The reactivated one hitting SL: wait for
    *     RED1 -> RED2, then BAR (not TZ BUY); after the reactivated TZ BUY SL
    *     a new cycle may start meanwhile, and its TZ GREEN ends this one.
-   *   TZ BUY SL2 / BAR SL2 (an SL below the TZ BUY SL / BAR SL candle's low,
-   *     until the next TZ BUY / BAR): the cycle ends; a new cycle starts
-   *     with TZ GREEN.
+   *   TZ BUY SL2 (an SL below the TZ BUY SL candle's low, until the next TZ
+   *     BUY) / BAR SL2 (below a live BAR SL level without INVALID BAR SL):
+   *     the cycle ends; a new cycle starts with TZ GREEN.
+   *   BAR SL levels (the BAR SL candle; LL lowers its low): INVALID BAR SL
+   *     (hidden, once per level); after it an SL below the low is BAR SL
+   *     again (an exit, a new level, BAR on the next green candle). A level
+   *     is dead after INVALID BAR SL and a newer BAR ENTRY (either order).
+   *   BAR ENTRY SL is an exit while TZ BUY ENTRY is not active.
+   *   4% rule: on the ENTRY SLs only (not on BAR SL).
    *   Bare TZ BUY SL / bare BAR SL: TZ BUY / BAR again on the next green
    *     candle. While a BAR1 is bare no other BAR forms (only its BAR ENTRY).
-   *   No REAR, no DORMANT, no BAR SL3, no INVALID BAR SL. */
+   *   No REAR, no DORMANT, no BAR SL3. */
   slRules?: boolean;
   /** DTF SINGLE RED THEORY (with slRules): every cycle starts single RED and
    * can switch to double RED (slRules) once, never back.
@@ -514,8 +536,8 @@ export interface DtfBarTheoryOptions {
    *     new BAR1; then (or after BAR ENTRY SL2) a RED1 for a new BAR, or BAR
    *     SL. BAR SL: an exit; BAR again on the next green candle, once; then
    *     a RED1 is needed. Bare BAR SL: an exit; BAR again on the next green
-   *     candle (any number of times). The 4% rule covers BAR SL and the bare
-   *     BAR SL from the start. No SAR.
+   *     candle (any number of times). The 4% rule covers the bare BAR SL
+   *     (not BAR SL after BAR ENTRY). No SAR.
    *   TZ BUY SL2 / BAR SL2: no more single-RED events; the cycle waits for
    *     the switch or TZ GREEN SL (the only end of a single-RED cycle). */
   singleRed?: boolean;
@@ -1527,6 +1549,12 @@ export class DtfBarTheoryEngine {
     } else cyc.active = false;
   }
 
+  /** A BAR ENTRY formed: BAR SL levels with INVALID BAR SL are dead. */
+  private markLevels(tz: SlTz): void {
+    for (const lv of tz.slLevels) lv.newerEntry = true;
+    tz.slLevels = tz.slLevels.filter((lv) => !(lv.invalid && lv.newerEntry));
+  }
+
   private startGate(tz: SlTz): void {
     tz.redSeek = true;
     tz.red = null;
@@ -1634,27 +1662,57 @@ export class DtfBarTheoryEngine {
     void cur;
   }
 
-  /** BAR SL2 first: a decisive close below the BAR SL candle's low (BAR SL
-   * LL lowers it), live until the next TZ BUY / BAR, ends the cycle (single
-   * RED: no more single-RED events) even when TZ BUY ENTRY SL / TZ BUY SL
-   * comes the same day (both shown). */
+  /** The BAR SL levels first, so a TZ BUY ENTRY SL / TZ BUY SL the same day
+   * cannot hide them (both shown):
+   *   BAR SL2: a decisive close below a level without INVALID BAR SL: the
+   *     cycle ends (single RED: no more single-RED events).
+   *   BAR SL again: after INVALID BAR SL, an SL below the level's low: an
+   *     exit and a new BAR SL candle (INVALID BAR SL can occur again for it);
+   *     BAR on the next green candle.
+   *   INVALID BAR SL (hidden, once per level): high >= running high + 0.20 and
+   *     close >= running high. LL lowers the low. A level is dead after
+   *     INVALID BAR SL and a newer BAR ENTRY (either order). */
   private evalTzSl(cyc: Cycle, tz: SlTz, prev: Day, cur: Day): string[] {
-    const w = tz.barSlWait;
-    let sl2: string | null = null;
-    if (w !== null) {
-      if (isSl(cur, w.cand.refLow)) {
-        tz.barSlWait = null;
-        sl2 = `BAR SL2(${w.label})`;
-        this.level("BAR SL2", w.cand.refLow);
-      } else {
-        const l = quietLl(cur, w.cand.refLow);
-        if (l !== null) w.cand.refLow = l;
+    const pre: string[] = [];
+    let end = false;
+    const s2 = tz.slLevels.find((lv) => !lv.invalid && isSl(cur, lv.refLow));
+    if (s2 !== undefined) {
+      pre.push(`BAR SL2(${s2.label})`);
+      this.level("BAR SL2", s2.refLow);
+      tz.slLevels = [];
+      end = true;
+    } else {
+      const re = tz.slLevels.find((lv) => lv.invalid && isSl(cur, lv.refLow));
+      let fresh: SlLevel | null = null;
+      if (re !== undefined) {
+        fresh = new SlLevel(re.label, cur.h, cur.l);
+        const f = fresh;
+        tz.slLevels = tz.slLevels.map((lv) => (lv === re ? f : lv));
+        tz.bars = [];
+        tz.barFree = null;
+        tz.barSlWait = { label: re.label, react: true };
+        pre.push(`BAR SL(${re.label})`);
+        this.level("BAR SL", re.refLow);
       }
+      for (const lv of tz.slLevels) {
+        if (lv === fresh) continue; // today's BAR SL candle
+        const l = quietLl(cur, lv.refLow);
+        if (l !== null) {
+          lv.refLow = l;
+          if (lv.invalid) this.hidden(`BAR SL LL(${lv.label})`);
+          else pre.push(`BAR SL LL(${lv.label})`);
+        }
+        if (lv.invalid) continue;
+        if (cur.h >= lv.refHigh + THRESH - EPS && cur.c >= lv.refHigh) {
+          lv.invalid = true;
+          this.hidden(`INVALID BAR SL(${lv.label})`);
+        } else if (cur.h > lv.refHigh) lv.refHigh = cur.h;
+      }
+      tz.slLevels = tz.slLevels.filter((lv) => !(lv.invalid && lv.newerEntry));
     }
     const ev = this.evalTzSlDay(cyc, tz, prev, cur);
-    if (sl2 === null) return ev;
-    this.endSl(cyc);
-    return [sl2, ...ev];
+    if (end) this.endSl(cyc);
+    return [...pre, ...ev];
   }
 
   private evalTzSlDay(cyc: Cycle, tz: SlTz, prev: Day, cur: Day): string[] {
@@ -1861,10 +1919,10 @@ export class DtfBarTheoryEngine {
     return r;
   }
 
-  /** BAR SL of a BAR: BAR1's low; the 4% rule from the start in single RED
-   * (bare BAR SL included), in double RED once its BAR ENTRY SL has fired. */
+  /** BAR SL of a BAR: BAR1's low (LL lowers it). The 4% rule only for the
+   * bare BAR SL in single RED (user rule); not for BAR SL after BAR ENTRY. */
   private slBarLevel(lin: SlBar, cur: Day, single: boolean): number {
-    const o = lin.entry === null ? (single ? lin.origLow : null) : single || lin.entrySlFired ? lin.slOrig : null;
+    const o = lin.entry === null && single ? lin.origLow : null;
     if (o === null) return lin.refLow;
     const low = cur.l < lin.refLow ? cur.l : lin.refLow;
     return o - low >= SL_EXTENSION * o - EPS ? o : lin.refLow;
@@ -1875,8 +1933,10 @@ export class DtfBarTheoryEngine {
     const g = greenTz(prev, cur);
     const ev: string[] = [];
 
-    // (BAR SL2 and BAR SL LL: see evalTzSl.)
+    // (BAR SL2, BAR SL again, BAR SL LL: see evalTzSl.)
     const w = tz.barSlWait;
+    // BAR ENTRY SL is an exit while TZ BUY ENTRY is not active (user rule).
+    const tzEntryActive = tz.s1.alive && tz.entry !== null && !tz.entry.sl;
 
     // BAR SL of a BAR that reached BAR ENTRY (BAR ENTRY SL included): an exit.
     // The next green candle is BAR again, once (the reactivated BAR's own BAR
@@ -1886,12 +1946,14 @@ export class DtfBarTheoryEngine {
       const level = this.slBarLevel(lin, cur, single);
       if (!isSl(cur, level)) continue;
       if (!lin.entry.sl) {
+        if (!tzEntryActive) this.level("BAR ENTRY SL", entrySlLevel(lin.entry, cur));
         lin.entry.sl = true;
         ev.push(`BAR ENTRY SL(${lin.label})`);
       }
       ev.push(`BAR SL(${lin.label})`);
       this.level("BAR SL", level);
-      tz.barSlWait = { label: lin.label, cand: new Tier(cur.h, cur.l), react: !lin.react };
+      tz.slLevels.push(new SlLevel(lin.label, cur.h, cur.l));
+      tz.barSlWait = { label: lin.label, react: !lin.react };
       tz.bars = [];
       tz.barFree = null;
       return ev;
@@ -1953,6 +2015,7 @@ export class DtfBarTheoryEngine {
           this.startGate(tz);
           this.disarm(cyc);
           tz.sarRef = null;
+          this.markLevels(tz);
           ev.push(`${name}(${L})`);
           break;
         }
@@ -1991,6 +2054,7 @@ export class DtfBarTheoryEngine {
         }
         if (slNow) {
           // BAR ENTRY SL: BAR ENTRY again on the next green candle, once.
+          if (!tzEntryActive) this.level("BAR ENTRY SL", ref);
           b.sl = true;
           lin.entrySlFired = true;
           ev.push(`BAR ENTRY SL(${L})`);
@@ -2018,6 +2082,7 @@ export class DtfBarTheoryEngine {
         lin.entry = new Tier(cur.h, cur.l);
         this.startGate(tz);
         this.disarm(cyc);
+        this.markLevels(tz);
         ev.push(`BAR ENTRY(${L})`);
       }
     }

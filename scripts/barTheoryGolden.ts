@@ -63,7 +63,7 @@ const label = (seq: number, text: string) => {
 // closes it (also TZ BUY SL, TZ BUY SL2 and the RED2 switch) -- TZ BUY ENTRY
 // EXIT (trade entered at TZ BUY ENTRY, re-entries included) or BAR EXIT
 // (entered at BAR ENTRY). Display only: events and trades are unchanged.
-const BAR_SL_EXITS = new Set(["BAR SL", "BAR SL2", "TZ BUY SL", "TZ BUY SL2", "RED2 EXIT"]);
+const BAR_SL_EXITS = new Set(["BAR SL", "BAR SL2", "BAR ENTRY SL", "TZ BUY SL", "TZ BUY SL2", "RED2 EXIT"]);
 
 function exitLabels(rows: HistoryRowLike[], topts: DtfBarTheoryTradeOptions = { exitAtBarSl: true }): Map<string, string> {
   const out = new Map<string, string>();

@@ -17,8 +17,9 @@
 //   Entry: the first TZ BUY ENTRY of the cycle; with no trade open the next
 //   TZ BUY ENTRY / BAR ENTRY (reactivations included) re-enters (BAR1's high
 //   + 0.20; previous high + 0.20 for a reactivation on a green candle).
-//   Exit: the first of TZ BUY ENTRY SL, TZ BUY SL, TZ BUY SL2, BAR SL, BAR
-//   SL2, TZ GREEN SL. BAR ENTRY SL is not an exit. No REAR.
+//   Exit: the first of TZ BUY ENTRY SL, TZ BUY SL, TZ BUY SL2, BAR SL (also
+//   BAR SL again), BAR SL2, TZ GREEN SL. BAR ENTRY SL is an exit only while
+//   TZ BUY ENTRY is not active (the engine records its level only then).
 //
 // Analysis `singleRed` (user, DTF SINGLE RED THEORY; implies exitAtBarSl):
 //   the engine runs with slRules + singleRed. While a cycle is single RED a
@@ -57,7 +58,7 @@ export interface DtfBarTheoryTrade {
 }
 
 const EXITS = new Set(["TZ BUY ENTRY SL", "BAR SL3", "TZ GREEN SL"]);
-const EXITS_SL_RULES = new Set(["TZ BUY ENTRY SL", "TZ BUY SL", "TZ BUY SL2", "BAR SL", "BAR SL2", "TZ GREEN SL", "RED2 EXIT"]);
+const EXITS_SL_RULES = new Set(["TZ BUY ENTRY SL", "TZ BUY SL", "TZ BUY SL2", "BAR SL", "BAR SL2", "BAR ENTRY SL", "TZ GREEN SL", "RED2 EXIT"]);
 const ENTRIES_SL_RULES = new Set(["TZ BUY ENTRY", "BAR ENTRY"]);
 
 export function computeDtfBarTheoryTrades(rows: HistoryRowLike[], opts: DtfBarTheoryTradeOptions = {}): DtfBarTheoryTrade[] {

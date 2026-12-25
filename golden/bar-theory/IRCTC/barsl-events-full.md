@@ -146,9 +146,10 @@
 | 08/04/21 | BAR1(D.3) |  |
 | 09/04/21 | BAR1 HH(D.3) |  |
 | 12/04/21 | BAR ENTRY SL(D.2), BAR SL(D.2) |  |
+| 19/04/21 | BAR SL LL(D.2) |  |
 | 20/04/21 | BAR1(D.2) |  |
 | 22/04/21 | BAR1 HH(D.2), BAR1 LL(D.2) |  |
-| 23/04/21 | BAR ENTRY(D.2) |  |
+| 23/04/21 | BAR ENTRY(D.2) | INVALID BAR SL(D.2) |
 | 26/04/21 | BAR ENTRY HH(D.2) |  |
 | 27/04/21 | BAR ENTRY HH(D.2) |  |
 | 28/04/21 | BAR ENTRY HH(D.2) |  |
@@ -299,415 +300,406 @@
 | 01/12/22 | BAR ENTRY HH(F.2) |  |
 | 05/12/22 | BAR ENTRY LL(F.2) |  |
 | 06/12/22 | BAR ENTRY SL(F.2), BAR SL(F.2) |  |
+| 07/12/22 | BAR SL LL(F.2) |  |
+| 12/12/22 | BAR SL LL(F.2) |  |
 | 14/12/22 | BAR1(F.2) |  |
-| 15/12/22 | BAR SL(F.2), RED1(F) |  |
-| 16/12/22 | RED2(F) |  |
-| 21/12/22 | SAR(F) |  |
-| 23/12/22 | TZ BUY ENTRY LL(F) |  |
-| 27/12/22 | BAR1(F.2) |  |
-| 28/12/22 | BAR ENTRY(F.2) |  |
-| 29/12/22 | BAR ENTRY LL(F.2) |  |
-| 30/12/22 | BAR ENTRY HH(F.2) |  |
-| 03/01/23 | BAR ENTRY HH(F.2) |  |
-| 04/01/23 | RED1(F) |  |
-| 05/01/23 | RED1 LL(F) |  |
-| 06/01/23 | RED1 LL(F) |  |
-| 20/01/23 | RED1 HH(F) |  |
-| 25/01/23 | BAR ENTRY SL(F.2), RED2(F) |  |
-| 27/01/23 | SAR(F), TZ BUY ENTRY LL(F), BAR SL(F.2) |  |
-| 31/01/23 | BAR1(F.3) |  |
-| 01/02/23 | BAR1 HH(F.3), BAR1 LL(F.3) |  |
-| 09/02/23 | BAR1 HH(F.3) |  |
-| 23/02/23 | BAR SL(F.3) |  |
-| 27/02/23 | TZ BUY LL(F), TZ BUY ENTRY SL(F) |  |
-| 28/02/23 | TZ BUY ENTRY(F) |  |
-| 01/03/23 | TZ BUY ENTRY HH(F) |  |
-| 03/03/23 | TZ BUY ENTRY HH(F) |  |
-| 06/03/23 | TZ BUY ENTRY HH(F) |  |
-| 09/03/23 | TZ BUY ENTRY HH(F) |  |
-| 10/03/23 | RED1(F) |  |
-| 13/03/23 | TZ BUY ENTRY LL(F), RED2(F) |  |
-| 14/03/23 | TZ BUY ENTRY LL(F) |  |
-| 15/03/23 | BAR1(F.4) |  |
-| 16/03/23 | TZ BUY ENTRY LL(F), BAR1 LL(F.4) |  |
-| 17/03/23 | BAR ENTRY(F.4) |  |
-| 20/03/23 | BAR ENTRY SL(F.4), RED1(F) |  |
-| 23/03/23 | RED1 LL(F) |  |
-| 24/03/23 | RED1 LL(F) |  |
-| 27/03/23 | TZ BUY ENTRY SL(F), TZ BUY SL(F) |  |
-| 28/03/23 | TZ GREEN SL(F) |  |
-| 31/03/23 | TZ GREEN(G) |  |
-| 03/04/23 | TZ GREEN LL(G) |  |
-| 05/04/23 | TZ GREEN LL(G) |  |
-| 05/05/23 | RED1(G) |  |
-| 09/05/23 | RED1 LL(G) |  |
-| 10/05/23 | RED1 LL(G) |  |
-| 12/05/23 | RED1 HH(G) |  |
-| 18/05/23 | RED2(G) |  |
-| 22/05/23 | TZ BUY(G) |  |
-| 23/05/23 | TZ BUY HH(G) |  |
-| 29/05/23 | TZ BUY ENTRY(G) |  |
-| 30/05/23 | TZ BUY ENTRY HH(G) |  |
-| 01/06/23 | TZ BUY ENTRY HH(G) |  |
-| 02/06/23 | RED1(G) |  |
-| 05/06/23 | RED1 LL(G) |  |
-| 07/06/23 | RED1 HH(G) |  |
-| 16/06/23 | TZ BUY ENTRY HH(G), INVALID RED1(G) |  |
-| 19/06/23 | TZ BUY ENTRY HH(G) |  |
-| 22/06/23 | RED1(G) |  |
-| 23/06/23 | TZ BUY ENTRY LL(G), RED2(G) |  |
-| 26/06/23 | TZ BUY ENTRY LL(G) |  |
-| 30/06/23 | BAR1(G.1) |  |
-| 04/07/23 | BAR SL(G.1) |  |
-| 10/07/23 | SAR(G), TZ BUY ENTRY SL(G) |  |
-| 17/07/23 | TZ BUY ENTRY(G) |  |
-| 18/07/23 | TZ BUY ENTRY LL(G) |  |
-| 21/07/23 | TZ BUY ENTRY HH(G) |  |
-| 24/07/23 | TZ BUY ENTRY LL(G), RED1(G) |  |
-| 25/07/23 | TZ BUY ENTRY LL(G), RED1 LL(G) |  |
-| 28/07/23 | TZ BUY ENTRY HH(G), INVALID RED1(G) |  |
-| 31/07/23 | TZ BUY ENTRY HH(G) |  |
-| 01/08/23 | TZ BUY ENTRY HH(G) |  |
-| 03/08/23 | TZ BUY ENTRY HH(G) |  |
-| 04/08/23 | TZ BUY ENTRY HH(G) |  |
-| 08/08/23 | RED1(G) |  |
-| 09/08/23 | RED1 LL(G) |  |
-| 10/08/23 | RED1 LL(G) |  |
-| 11/08/23 | TZ BUY ENTRY HH(G), INVALID RED1(G) |  |
-| 28/08/23 | TZ BUY ENTRY HH(G) |  |
-| 29/08/23 | TZ BUY ENTRY HH(G) |  |
-| 01/09/23 | TZ BUY ENTRY HH(G) |  |
-| 04/09/23 | TZ BUY ENTRY HH(G) |  |
-| 05/09/23 | TZ BUY ENTRY HH(G) |  |
-| 06/09/23 | TZ BUY ENTRY HH(G) |  |
-| 08/09/23 | TZ BUY ENTRY HH(G) |  |
-| 12/09/23 | RED1(G) |  |
-| 13/09/23 | RED1 LL(G) |  |
-| 20/09/23 | RED2(G) |  |
-| 21/09/23 | SAR(G) |  |
-| 25/09/23 | BAR1(G.2) |  |
-| 03/10/23 | BAR ENTRY(G.2) |  |
-| 04/10/23 | BAR ENTRY HH(G.2) |  |
-| 05/10/23 | BAR ENTRY HH(G.2) |  |
-| 09/10/23 | RED1(G) |  |
-| 10/10/23 | RED1 HH(G) |  |
-| 11/10/23 | RED1 HH(G) |  |
-| 13/10/23 | RED1 LL(G) |  |
-| 17/10/23 | INVALID RED1(G) |  |
-| 23/10/23 | BAR ENTRY SL(G.2), BAR SL(G.2), RED1(G) |  |
-| 25/10/23 | BAR SL2(G.2), RED2(G) |  |
-| 27/10/23 | TZ GREEN(H) |  |
-| 09/11/23 | RED1(H) |  |
-| 16/11/23 | RED1 HH(H) |  |
-| 17/11/23 | INVALID RED1(H) |  |
-| 22/11/23 | RED1(H) |  |
-| 24/11/23 | RED2(H) |  |
-| 29/11/23 | TZ BUY(H) |  |
-| 30/11/23 | TZ BUY HH(H) |  |
-| 04/12/23 | TZ BUY ENTRY(H) |  |
-| 05/12/23 | TZ BUY ENTRY HH(H) |  |
-| 06/12/23 | TZ BUY ENTRY HH(H) |  |
-| 07/12/23 | TZ BUY ENTRY HH(H) |  |
-| 08/12/23 | TZ BUY ENTRY HH(H) |  |
-| 12/12/23 | TZ BUY ENTRY HH(H) |  |
-| 14/12/23 | TZ BUY ENTRY HH(H) |  |
-| 15/12/23 | RED1(H) |  |
-| 18/12/23 | TZ BUY ENTRY HH(H), INVALID RED1(H) |  |
-| 19/12/23 | TZ BUY ENTRY HH(H) |  |
-| 20/12/23 | RED1(H) |  |
-| 21/12/23 | RED1 LL(H) |  |
-| 29/12/23 | RED1 HH(H) |  |
-| 01/01/24 | TZ BUY ENTRY HH(H), RED1 HH(H) |  |
-| 05/01/24 | TZ BUY ENTRY HH(H), RED1 HH(H) |  |
-| 08/01/24 | TZ BUY ENTRY HH(H), RED1 HH(H) |  |
-| 10/01/24 | TZ BUY ENTRY HH(H), INVALID RED1(H) |  |
-| 11/01/24 | TZ BUY ENTRY HH(H) |  |
-| 12/01/24 | TZ BUY ENTRY HH(H) |  |
-| 15/01/24 | TZ BUY ENTRY HH(H) |  |
-| 16/01/24 | RED1(H) |  |
-| 17/01/24 | RED2(H) |  |
-| 18/01/24 | SAR(H) |  |
-| 19/01/24 | TZ BUY ENTRY HH(H), BAR1(H.1) |  |
-| 20/01/24 | TZ BUY ENTRY HH(H), BAR ENTRY(H.1) |  |
-| 23/01/24 | BAR1 LL(H.1), BAR ENTRY SL(H.1), RED1(H) |  |
-| 24/01/24 | BAR1 LL(H.1), RED1 LL(H) |  |
-| 12/02/24 | BAR SL(H.1), RED2(H) |  |
-| 14/02/24 | BAR1(H.2) |  |
-| 15/02/24 | BAR ENTRY(H.2) |  |
-| 21/02/24 | BAR ENTRY SL(H.2) |  |
-| 23/02/24 | BAR ENTRY(H.2) |  |
-| 26/02/24 | BAR ENTRY HH(H.2) |  |
-| 27/02/24 | RED1(H) |  |
-| 28/02/24 | BAR ENTRY SL(H.2), RED2(H) |  |
-| 07/03/24 | BAR1(H.3) |  |
-| 11/03/24 | BAR1 HH(H.3) |  |
-| 12/03/24 | BAR SL(H.3) |  |
-| 13/03/24 | SAR(H), BAR SL(H.2) |  |
-| 15/03/24 | BAR1(H.2) |  |
-| 18/03/24 | BAR ENTRY(H.2) |  |
-| 19/03/24 | BAR ENTRY LL(H.2) |  |
-| 20/03/24 | BAR ENTRY LL(H.2) |  |
-| 21/03/24 | BAR ENTRY HH(H.2) |  |
-| 01/04/24 | BAR ENTRY HH(H.2) |  |
-| 02/04/24 | BAR ENTRY HH(H.2) |  |
-| 03/04/24 | BAR ENTRY HH(H.2) |  |
-| 12/04/24 | TZ BUY ENTRY HH(H), BAR ENTRY HH(H.2) |  |
-| 16/04/24 | RED1(H) |  |
-| 18/04/24 | RED2(H) |  |
-| 23/04/24 | BAR1(H.4) |  |
-| 24/04/24 | BAR ENTRY(H.4) |  |
-| 25/04/24 | BAR ENTRY HH(H.4) |  |
-| 26/04/24 | BAR ENTRY HH(H.4) |  |
-| 29/04/24 | BAR ENTRY HH(H.4) |  |
-| 02/05/24 | TZ BUY ENTRY HH(H), BAR ENTRY HH(H.4) |  |
-| 06/05/24 | BAR ENTRY LL(H.4), RED1(H) |  |
-| 07/05/24 | BAR ENTRY SL(H.4), BAR SL(H.4), RED2(H) |  |
-| 09/05/24 | BAR SL2(H.4), SAR(H) |  |
-| 14/05/24 | TZ GREEN(I) |  |
-| 24/05/24 | RED1(I) |  |
-| 27/05/24 | RED2(I) |  |
-| 04/06/24 | TZ GREEN SL(I) |  |
-| 06/06/24 | TZ GREEN(J) |  |
-| 19/06/24 | RED1(J) |  |
-| 21/06/24 | RED1 HH(J) |  |
-| 25/06/24 | RED2(J) |  |
-| 02/07/24 | TZ BUY(J) |  |
-| 04/07/24 | TZ BUY HH(J) |  |
-| 05/07/24 | TZ BUY ENTRY(J) |  |
-| 08/07/24 | TZ BUY ENTRY HH(J) |  |
-| 09/07/24 | TZ BUY ENTRY HH(J) |  |
-| 10/07/24 | TZ BUY ENTRY LL(J), RED1(J) |  |
-| 11/07/24 | RED1 HH(J) |  |
-| 12/07/24 | TZ BUY ENTRY HH(J), INVALID RED1(J) |  |
-| 16/07/24 | RED1(J) |  |
-| 18/07/24 | RED2(J) |  |
-| 19/07/24 | SAR(J), TZ BUY ENTRY SL(J), TZ BUY SL(J) |  |
-| 22/07/24 | TZ BUY SL LL(J) |  |
-| 23/07/24 | TZ BUY SL LL(J) |  |
-| 26/07/24 | TZ BUY(J) |  |
-| 29/07/24 | TZ BUY ENTRY(J) |  |
-| 31/07/24 | RED1(J) |  |
-| 01/08/24 | TZ BUY ENTRY SL(J) |  |
-| 02/08/24 | TZ BUY SL(J) |  |
-| 05/08/24 | TZ GREEN SL(J) |  |
-| 19/08/24 | TZ GREEN(K) |  |
-| 23/08/24 | TZ GREEN SL(K) |  |
-| 30/08/24 | TZ GREEN(L) |  |
-| 06/09/24 | RED1(L) |  |
-| 09/09/24 | TZ GREEN LL(L), RED1 LL(L) |  |
-| 13/09/24 | RED1 HH(L) |  |
-| 18/09/24 | TZ GREEN SL(L) |  |
-| 23/09/24 | TZ GREEN(M) |  |
-| 25/09/24 | RED1(M) |  |
-| 26/09/24 | TZ GREEN LL(M), RED1 LL(M) |  |
-| 27/09/24 | INVALID RED1(M) |  |
-| 03/10/24 | TZ GREEN SL(M) |  |
-| 09/10/24 | TZ GREEN(N) |  |
-| 17/10/24 | TZ GREEN SL(N) |  |
-| 30/10/24 | TZ GREEN(O) |  |
-| 31/10/24 | TZ GREEN LL(O) |  |
-| 04/11/24 | TZ GREEN LL(O), RED1(O) |  |
-| 05/11/24 | TZ GREEN LL(O), RED1 LL(O) |  |
-| 06/11/24 | INVALID RED1(O) |  |
-| 08/11/24 | RED1(O) |  |
-| 11/11/24 | RED1 LL(O) |  |
-| 12/11/24 | RED1 LL(O) |  |
-| 13/11/24 | RED2(O) |  |
-| 14/11/24 | TZ GREEN LL(O) |  |
-| 18/11/24 | TZ GREEN LL(O) |  |
-| 21/11/24 | TZ GREEN LL(O) |  |
-| 22/11/24 | TZ BUY(O) |  |
-| 25/11/24 | TZ BUY ENTRY(O) |  |
-| 27/11/24 | TZ BUY ENTRY HH(O) |  |
-| 29/11/24 | TZ BUY ENTRY LL(O) |  |
-| 02/12/24 | TZ BUY ENTRY LL(O) |  |
-| 03/12/24 | TZ BUY ENTRY HH(O) |  |
-| 04/12/24 | TZ BUY ENTRY HH(O) |  |
-| 05/12/24 | TZ BUY ENTRY HH(O) |  |
-| 06/12/24 | TZ BUY ENTRY HH(O) |  |
-| 10/12/24 | TZ BUY ENTRY HH(O) |  |
-| 11/12/24 | TZ BUY ENTRY HH(O) |  |
-| 12/12/24 | TZ BUY ENTRY HH(O) |  |
-| 13/12/24 | RED1(O) |  |
-| 16/12/24 | INVALID RED1(O) |  |
-| 17/12/24 | RED1(O) |  |
-| 18/12/24 | RED2(O) |  |
-| 19/12/24 | SAR(O), TZ BUY ENTRY SL(O) |  |
-| 20/12/24 | TZ BUY SL(O) |  |
-| 23/12/24 | TZ GREEN LL(O), TZ BUY SL LL(O) |  |
-| 30/12/24 | TZ GREEN SL(O) |  |
-| 31/12/24 | TZ GREEN(P) |  |
-| 06/01/25 | TZ GREEN LL(P), RED1(P) |  |
-| 08/01/25 | TZ GREEN LL(P), RED1 LL(P) |  |
-| 10/01/25 | TZ GREEN LL(P), RED1 LL(P) |  |
-| 13/01/25 | TZ GREEN SL(P) |  |
-| 20/01/25 | TZ GREEN(Q) |  |
-| 22/01/25 | TZ GREEN SL(Q) |  |
-| 23/01/25 | TZ GREEN(R) |  |
-| 27/01/25 | TZ GREEN SL(R) |  |
-| 29/01/25 | TZ GREEN(S) |  |
-| 03/02/25 | RED1(S) |  |
-| 05/02/25 | INVALID RED1(S) |  |
-| 07/02/25 | RED1(S) |  |
-| 10/02/25 | RED1 HH(S), RED1 LL(S) |  |
-| 11/02/25 | TZ GREEN LL(S), RED2(S) |  |
-| 12/02/25 | TZ GREEN LL(S) |  |
-| 17/02/25 | TZ GREEN LL(S) |  |
-| 18/02/25 | TZ GREEN LL(S) |  |
-| 20/02/25 | TZ BUY(S) |  |
-| 21/02/25 | TZ BUY HH(S) |  |
-| 25/02/25 | TZ BUY SL(S) |  |
-| 27/02/25 | TZ GREEN SL(S) |  |
-| 05/03/25 | TZ GREEN(T) |  |
-| 10/03/25 | RED1(T) |  |
-| 11/03/25 | RED1 LL(T) |  |
-| 19/03/25 | INVALID RED1(T) |  |
-| 26/03/25 | RED1(T) |  |
-| 27/03/25 | RED1 HH(T) |  |
-| 28/03/25 | INVALID RED1(T) |  |
-| 04/04/25 | RED1(T) |  |
-| 07/04/25 | TZ GREEN LL(T), RED2(T) |  |
-| 08/04/25 | TZ BUY(T) |  |
-| 09/04/25 | TZ BUY HH(T) |  |
-| 11/04/25 | TZ BUY ENTRY(T) |  |
-| 15/04/25 | TZ BUY ENTRY HH(T) |  |
-| 16/04/25 | TZ BUY ENTRY HH(T) |  |
-| 17/04/25 | TZ BUY ENTRY HH(T) |  |
-| 21/04/25 | TZ BUY ENTRY HH(T) |  |
-| 22/04/25 | TZ BUY ENTRY HH(T) |  |
-| 23/04/25 | TZ BUY ENTRY HH(T) |  |
-| 25/04/25 | RED1(T) |  |
-| 28/04/25 | RED1 LL(T) |  |
-| 02/05/25 | RED1 LL(T) |  |
-| 06/05/25 | RED2(T) |  |
-| 09/05/25 | SAR(T), TZ BUY ENTRY LL(T) |  |
-| 12/05/25 | BAR1(T.1) |  |
-| 13/05/25 | BAR1 HH(T.1) |  |
-| 14/05/25 | BAR1 HH(T.1) |  |
-| 15/05/25 | TZ BUY ENTRY HH(T), BAR ENTRY(T.1) |  |
-| 16/05/25 | TZ BUY ENTRY HH(T), BAR ENTRY HH(T.1) |  |
-| 19/05/25 | TZ BUY ENTRY HH(T), BAR ENTRY HH(T.1) |  |
-| 20/05/25 | RED1(T) |  |
-| 21/05/25 | RED1 LL(T) |  |
-| 22/05/25 | BAR ENTRY LL(T.1), RED2(T) |  |
-| 26/05/25 | BAR1(T.2) |  |
-| 27/05/25 | BAR1 HH(T.2) |  |
-| 28/05/25 | BAR SL(T.2), BAR ENTRY LL(T.1) |  |
-| 29/05/25 | BAR ENTRY LL(T.1) |  |
-| 30/05/25 | SAR(T), BAR ENTRY SL(T.1) |  |
-| 03/06/25 | BAR1(T.2) |  |
-| 04/06/25 | BAR1 HH(T.2), BAR1 LL(T.2) |  |
-| 05/06/25 | BAR 2(T.2) |  |
-| 06/06/25 | BAR ENTRY HH(T.2) |  |
-| 09/06/25 | BAR ENTRY HH(T.2) |  |
-| 10/06/25 | BAR ENTRY HH(T.2) |  |
-| 11/06/25 | RED1(T) |  |
-| 12/06/25 | BAR ENTRY SL(T.2), RED2(T) |  |
-| 13/06/25 | BAR1 LL(T.2) |  |
-| 19/06/25 | SAR(T), BAR SL(T.2) |  |
-| 24/06/25 | BAR1(T.3) |  |
-| 25/06/25 | BAR1 HH(T.3) |  |
-| 26/06/25 | BAR1 HH(T.3) |  |
-| 27/06/25 | BAR ENTRY(T.3) |  |
-| 30/06/25 | BAR ENTRY HH(T.3) |  |
-| 01/07/25 | BAR ENTRY LL(T.3), RED1(T) |  |
-| 02/07/25 | BAR ENTRY LL(T.3), RED1 LL(T) |  |
-| 04/07/25 | RED1 HH(T) |  |
-| 07/07/25 | RED1 HH(T) |  |
-| 09/07/25 | BAR ENTRY HH(T.3), RED1 HH(T) |  |
-| 14/07/25 | BAR ENTRY LL(T.3), RED1 LL(T) |  |
-| 18/07/25 | BAR ENTRY SL(T.3), RED2(T) |  |
-| 21/07/25 | BAR1 LL(T.3) |  |
-| 23/07/25 | BAR1 LL(T.3) |  |
-| 24/07/25 | BAR1 LL(T.3) |  |
-| 25/07/25 | SAR(T), BAR SL(T.3) |  |
-| 28/07/25 | BAR SL2(T.3) |  |
-| 20/08/25 | TZ GREEN(U) |  |
-| 21/08/25 | TZ GREEN SL(U) |  |
-| 01/09/25 | TZ GREEN(V) |  |
-| 22/09/25 | RED1(V) |  |
-| 23/09/25 | RED2(V) |  |
-| 01/10/25 | TZ BUY(V) |  |
-| 03/10/25 | TZ BUY ENTRY(V) |  |
-| 06/10/25 | TZ BUY ENTRY HH(V) |  |
-| 07/10/25 | TZ BUY ENTRY HH(V) |  |
-| 08/10/25 | TZ BUY ENTRY SL(V) |  |
-| 10/10/25 | TZ BUY ENTRY(V) |  |
-| 13/10/25 | TZ BUY ENTRY LL(V) |  |
-| 14/10/25 | TZ BUY ENTRY SL(V) |  |
-| 21/10/25 | RED1(V) |  |
-| 24/10/25 | RED1 HH(V), RED1 LL(V) |  |
-| 29/10/25 | INVALID RED1(V) |  |
-| 31/10/25 | RED1(V) |  |
-| 03/11/25 | RED1 LL(V) |  |
-| 06/11/25 | RED2(V) |  |
-| 07/11/25 | TZ BUY LL(V) |  |
-| 11/11/25 | BAR1(V.1) |  |
-| 12/11/25 | BAR ENTRY(V.1) |  |
-| 13/11/25 | BAR ENTRY SL(V.1) |  |
-| 14/11/25 | BAR ENTRY SL2(V.1), RED1(V) |  |
-| 17/11/25 | INVALID RED1(V) |  |
-| 18/11/25 | RED1(V) |  |
-| 21/11/25 | TZ GREEN SL(V) |  |
-| 26/11/25 | TZ GREEN(W) |  |
-| 02/12/25 | RED1(W) |  |
-| 03/12/25 | TZ GREEN SL(W) |  |
-| 12/12/25 | TZ GREEN(X) |  |
-| 16/12/25 | TZ GREEN LL(X) |  |
-| 17/12/25 | TZ GREEN SL(X) |  |
-| 19/12/25 | TZ GREEN(Y) |  |
-| 30/12/25 | RED1(Y) |  |
-| 02/01/26 | RED1 HH(Y) |  |
-| 05/01/26 | RED1 HH(Y), RED1 LL(Y) |  |
-| 06/01/26 | RED2(Y) |  |
-| 08/01/26 | TZ GREEN SL(Y) |  |
-| 22/01/26 | TZ GREEN(Z) |  |
-| 27/01/26 | TZ GREEN SL(Z) |  |
-| 28/01/26 | TZ GREEN(AA) |  |
-| 30/01/26 | TZ GREEN LL(AA) |  |
-| 01/02/26 | TZ GREEN SL(AA) |  |
-| 03/02/26 | TZ GREEN(AB) |  |
-| 04/02/26 | TZ GREEN LL(AB) |  |
-| 12/02/26 | RED1(AB) |  |
-| 13/02/26 | RED1 HH(AB), RED1 LL(AB) |  |
-| 16/02/26 | TZ GREEN LL(AB), RED1 LL(AB) |  |
-| 19/02/26 | RED1 HH(AB) |  |
-| 20/02/26 | INVALID RED1(AB) |  |
-| 24/02/26 | RED1(AB) |  |
-| 25/02/26 | TZ GREEN SL(AB) |  |
-| 05/03/26 | TZ GREEN(AC) |  |
-| 09/03/26 | TZ GREEN SL(AC) |  |
-| 18/03/26 | TZ GREEN(AD) |  |
-| 20/03/26 | TZ GREEN SL(AD) |  |
-| 25/03/26 | TZ GREEN(AE) |  |
-| 27/03/26 | TZ GREEN SL(AE) |  |
-| 06/04/26 | TZ GREEN(AF) |  |
-| 22/04/26 | RED1(AF) |  |
-| 23/04/26 | RED2(AF) |  |
-| 04/05/26 | TZ BUY(AF) |  |
-| 05/05/26 | TZ BUY ENTRY(AF) |  |
-| 08/05/26 | RED1(AF) |  |
-| 11/05/26 | RED2(AF) |  |
-| 12/05/26 | SAR(AF), TZ BUY ENTRY SL(AF), TZ BUY SL(AF) |  |
-| 13/05/26 | TZ BUY SL LL(AF) |  |
-| 14/05/26 | TZ BUY SL LL(AF) |  |
-| 18/05/26 | TZ BUY SL LL(AF) |  |
-| 27/05/26 | TZ BUY SL LL(AF) |  |
-| 29/05/26 | TZ BUY SL2(AF) |  |
-| 03/07/26 | TZ GREEN(AG) |  |
-| 07/07/26 | TZ GREEN SL(AG) |  |
-| 10/07/26 | TZ GREEN(AH) |  |
-| 13/07/26 | TZ GREEN LL(AH) |  |
-| 14/07/26 | TZ GREEN LL(AH) |  |
-| 22/07/26 | TZ GREEN SL(AH) |  |
-| 29/07/26 | TZ GREEN(AI) |  |
-| 31/07/26 | RED1(AI) |  |
-| 03/08/26 | INVALID RED1(AI) |  |
-| 11/08/26 | RED1(AI) |  |
-| 12/08/26 | RED1 LL(AI) |  |
-| 13/08/26 | RED2(AI) |  |
-| 20/08/26 | TZ GREEN SL(AI) |  |
-| 26/08/26 | TZ GREEN(AJ) |  |
-| 28/08/26 | RED1(AJ) |  |
-| 31/08/26 | TZ GREEN SL(AJ) |  |
-| 18/09/26 | TZ GREEN(AK) |  |
+| 15/12/22 | BAR SL2(F.2), BAR SL(F.2), RED1(F) |  |
+| 27/12/22 | TZ GREEN(G) |  |
+| 04/01/23 | RED1(G) |  |
+| 05/01/23 | RED1 LL(G) |  |
+| 06/01/23 | RED1 LL(G) |  |
+| 20/01/23 | RED1 HH(G) |  |
+| 25/01/23 | RED2(G) |  |
+| 27/01/23 | TZ GREEN SL(G) |  |
+| 31/01/23 | TZ GREEN(H) |  |
+| 01/02/23 | TZ GREEN LL(H) |  |
+| 13/02/23 | RED1(H) |  |
+| 15/02/23 | INVALID RED1(H) |  |
+| 22/02/23 | RED1(H) |  |
+| 23/02/23 | TZ GREEN SL(H) |  |
+| 28/02/23 | TZ GREEN(I) |  |
+| 10/03/23 | RED1(I) |  |
+| 13/03/23 | TZ GREEN LL(I), RED2(I) |  |
+| 14/03/23 | TZ GREEN LL(I) |  |
+| 15/03/23 | TZ BUY(I) |  |
+| 16/03/23 | TZ BUY LL(I) |  |
+| 17/03/23 | TZ BUY ENTRY(I) |  |
+| 20/03/23 | TZ BUY ENTRY SL(I) |  |
+| 27/03/23 | TZ GREEN SL(I) |  |
+| 31/03/23 | TZ GREEN(J) |  |
+| 03/04/23 | TZ GREEN LL(J) |  |
+| 05/04/23 | TZ GREEN LL(J) |  |
+| 05/05/23 | RED1(J) |  |
+| 09/05/23 | RED1 LL(J) |  |
+| 10/05/23 | RED1 LL(J) |  |
+| 12/05/23 | RED1 HH(J) |  |
+| 18/05/23 | RED2(J) |  |
+| 22/05/23 | TZ BUY(J) |  |
+| 23/05/23 | TZ BUY HH(J) |  |
+| 29/05/23 | TZ BUY ENTRY(J) |  |
+| 30/05/23 | TZ BUY ENTRY HH(J) |  |
+| 01/06/23 | TZ BUY ENTRY HH(J) |  |
+| 02/06/23 | RED1(J) |  |
+| 05/06/23 | RED1 LL(J) |  |
+| 07/06/23 | RED1 HH(J) |  |
+| 16/06/23 | TZ BUY ENTRY HH(J), INVALID RED1(J) |  |
+| 19/06/23 | TZ BUY ENTRY HH(J) |  |
+| 22/06/23 | RED1(J) |  |
+| 23/06/23 | TZ BUY ENTRY LL(J), RED2(J) |  |
+| 26/06/23 | TZ BUY ENTRY LL(J) |  |
+| 30/06/23 | BAR1(J.1) |  |
+| 04/07/23 | BAR SL(J.1) |  |
+| 10/07/23 | SAR(J), TZ BUY ENTRY SL(J) |  |
+| 17/07/23 | TZ BUY ENTRY(J) |  |
+| 18/07/23 | TZ BUY ENTRY LL(J) |  |
+| 21/07/23 | TZ BUY ENTRY HH(J) |  |
+| 24/07/23 | TZ BUY ENTRY LL(J), RED1(J) |  |
+| 25/07/23 | TZ BUY ENTRY LL(J), RED1 LL(J) |  |
+| 28/07/23 | TZ BUY ENTRY HH(J), INVALID RED1(J) |  |
+| 31/07/23 | TZ BUY ENTRY HH(J) |  |
+| 01/08/23 | TZ BUY ENTRY HH(J) |  |
+| 03/08/23 | TZ BUY ENTRY HH(J) |  |
+| 04/08/23 | TZ BUY ENTRY HH(J) |  |
+| 08/08/23 | RED1(J) |  |
+| 09/08/23 | RED1 LL(J) |  |
+| 10/08/23 | RED1 LL(J) |  |
+| 11/08/23 | TZ BUY ENTRY HH(J), INVALID RED1(J) |  |
+| 28/08/23 | TZ BUY ENTRY HH(J) |  |
+| 29/08/23 | TZ BUY ENTRY HH(J) |  |
+| 01/09/23 | TZ BUY ENTRY HH(J) |  |
+| 04/09/23 | TZ BUY ENTRY HH(J) |  |
+| 05/09/23 | TZ BUY ENTRY HH(J) |  |
+| 06/09/23 | TZ BUY ENTRY HH(J) |  |
+| 08/09/23 | TZ BUY ENTRY HH(J) |  |
+| 12/09/23 | RED1(J) |  |
+| 13/09/23 | RED1 LL(J) |  |
+| 20/09/23 | RED2(J) |  |
+| 21/09/23 | SAR(J) |  |
+| 25/09/23 | BAR1(J.2) |  |
+| 03/10/23 | BAR ENTRY(J.2) |  |
+| 04/10/23 | BAR ENTRY HH(J.2) |  |
+| 05/10/23 | BAR ENTRY HH(J.2) |  |
+| 09/10/23 | RED1(J) |  |
+| 10/10/23 | RED1 HH(J) |  |
+| 11/10/23 | RED1 HH(J) |  |
+| 13/10/23 | RED1 LL(J) |  |
+| 17/10/23 | INVALID RED1(J) |  |
+| 23/10/23 | BAR ENTRY SL(J.2), BAR SL(J.2), RED1(J) |  |
+| 25/10/23 | BAR SL2(J.2), RED2(J) |  |
+| 27/10/23 | TZ GREEN(K) |  |
+| 09/11/23 | RED1(K) |  |
+| 16/11/23 | RED1 HH(K) |  |
+| 17/11/23 | INVALID RED1(K) |  |
+| 22/11/23 | RED1(K) |  |
+| 24/11/23 | RED2(K) |  |
+| 29/11/23 | TZ BUY(K) |  |
+| 30/11/23 | TZ BUY HH(K) |  |
+| 04/12/23 | TZ BUY ENTRY(K) |  |
+| 05/12/23 | TZ BUY ENTRY HH(K) |  |
+| 06/12/23 | TZ BUY ENTRY HH(K) |  |
+| 07/12/23 | TZ BUY ENTRY HH(K) |  |
+| 08/12/23 | TZ BUY ENTRY HH(K) |  |
+| 12/12/23 | TZ BUY ENTRY HH(K) |  |
+| 14/12/23 | TZ BUY ENTRY HH(K) |  |
+| 15/12/23 | RED1(K) |  |
+| 18/12/23 | TZ BUY ENTRY HH(K), INVALID RED1(K) |  |
+| 19/12/23 | TZ BUY ENTRY HH(K) |  |
+| 20/12/23 | RED1(K) |  |
+| 21/12/23 | RED1 LL(K) |  |
+| 29/12/23 | RED1 HH(K) |  |
+| 01/01/24 | TZ BUY ENTRY HH(K), RED1 HH(K) |  |
+| 05/01/24 | TZ BUY ENTRY HH(K), RED1 HH(K) |  |
+| 08/01/24 | TZ BUY ENTRY HH(K), RED1 HH(K) |  |
+| 10/01/24 | TZ BUY ENTRY HH(K), INVALID RED1(K) |  |
+| 11/01/24 | TZ BUY ENTRY HH(K) |  |
+| 12/01/24 | TZ BUY ENTRY HH(K) |  |
+| 15/01/24 | TZ BUY ENTRY HH(K) |  |
+| 16/01/24 | RED1(K) |  |
+| 17/01/24 | RED2(K) |  |
+| 18/01/24 | SAR(K) |  |
+| 19/01/24 | TZ BUY ENTRY HH(K), BAR1(K.1) |  |
+| 20/01/24 | TZ BUY ENTRY HH(K), BAR ENTRY(K.1) |  |
+| 23/01/24 | BAR1 LL(K.1), BAR ENTRY SL(K.1), RED1(K) |  |
+| 24/01/24 | BAR1 LL(K.1), RED1 LL(K) |  |
+| 12/02/24 | BAR SL(K.1), RED2(K) |  |
+| 13/02/24 | BAR SL LL(K.1) |  |
+| 14/02/24 | BAR1(K.2) |  |
+| 15/02/24 | BAR ENTRY(K.2) | INVALID BAR SL(K.1) |
+| 21/02/24 | BAR ENTRY SL(K.2) |  |
+| 23/02/24 | BAR ENTRY(K.2) |  |
+| 26/02/24 | BAR ENTRY HH(K.2) |  |
+| 27/02/24 | RED1(K) |  |
+| 28/02/24 | BAR ENTRY SL(K.2), RED2(K) |  |
+| 07/03/24 | BAR1(K.3) |  |
+| 11/03/24 | BAR1 HH(K.3) |  |
+| 12/03/24 | BAR SL(K.3) |  |
+| 13/03/24 | SAR(K), BAR SL(K.2) |  |
+| 14/03/24 | BAR SL LL(K.2) |  |
+| 15/03/24 | BAR1(K.2) |  |
+| 18/03/24 | BAR ENTRY(K.2) |  |
+| 19/03/24 | BAR ENTRY LL(K.2) |  |
+| 20/03/24 | BAR ENTRY LL(K.2) |  |
+| 21/03/24 | BAR ENTRY HH(K.2) | INVALID BAR SL(K.2) |
+| 01/04/24 | BAR ENTRY HH(K.2) |  |
+| 02/04/24 | BAR ENTRY HH(K.2) |  |
+| 03/04/24 | BAR ENTRY HH(K.2) |  |
+| 12/04/24 | TZ BUY ENTRY HH(K), BAR ENTRY HH(K.2) |  |
+| 16/04/24 | RED1(K) |  |
+| 18/04/24 | RED2(K) |  |
+| 23/04/24 | BAR1(K.4) |  |
+| 24/04/24 | BAR ENTRY(K.4) |  |
+| 25/04/24 | BAR ENTRY HH(K.4) |  |
+| 26/04/24 | BAR ENTRY HH(K.4) |  |
+| 29/04/24 | BAR ENTRY HH(K.4) |  |
+| 02/05/24 | TZ BUY ENTRY HH(K), BAR ENTRY HH(K.4) |  |
+| 06/05/24 | BAR ENTRY LL(K.4), RED1(K) |  |
+| 07/05/24 | BAR ENTRY SL(K.4), BAR SL(K.4), RED2(K) |  |
+| 09/05/24 | BAR SL2(K.4), SAR(K) |  |
+| 14/05/24 | TZ GREEN(L) |  |
+| 24/05/24 | RED1(L) |  |
+| 27/05/24 | RED2(L) |  |
+| 04/06/24 | TZ GREEN SL(L) |  |
+| 06/06/24 | TZ GREEN(M) |  |
+| 19/06/24 | RED1(M) |  |
+| 21/06/24 | RED1 HH(M) |  |
+| 25/06/24 | RED2(M) |  |
+| 02/07/24 | TZ BUY(M) |  |
+| 04/07/24 | TZ BUY HH(M) |  |
+| 05/07/24 | TZ BUY ENTRY(M) |  |
+| 08/07/24 | TZ BUY ENTRY HH(M) |  |
+| 09/07/24 | TZ BUY ENTRY HH(M) |  |
+| 10/07/24 | TZ BUY ENTRY LL(M), RED1(M) |  |
+| 11/07/24 | RED1 HH(M) |  |
+| 12/07/24 | TZ BUY ENTRY HH(M), INVALID RED1(M) |  |
+| 16/07/24 | RED1(M) |  |
+| 18/07/24 | RED2(M) |  |
+| 19/07/24 | SAR(M), TZ BUY ENTRY SL(M), TZ BUY SL(M) |  |
+| 22/07/24 | TZ BUY SL LL(M) |  |
+| 23/07/24 | TZ BUY SL LL(M) |  |
+| 26/07/24 | TZ BUY(M) |  |
+| 29/07/24 | TZ BUY ENTRY(M) |  |
+| 31/07/24 | RED1(M) |  |
+| 01/08/24 | TZ BUY ENTRY SL(M) |  |
+| 02/08/24 | TZ BUY SL(M) |  |
+| 05/08/24 | TZ GREEN SL(M) |  |
+| 19/08/24 | TZ GREEN(N) |  |
+| 23/08/24 | TZ GREEN SL(N) |  |
+| 30/08/24 | TZ GREEN(O) |  |
+| 06/09/24 | RED1(O) |  |
+| 09/09/24 | TZ GREEN LL(O), RED1 LL(O) |  |
+| 13/09/24 | RED1 HH(O) |  |
+| 18/09/24 | TZ GREEN SL(O) |  |
+| 23/09/24 | TZ GREEN(P) |  |
+| 25/09/24 | RED1(P) |  |
+| 26/09/24 | TZ GREEN LL(P), RED1 LL(P) |  |
+| 27/09/24 | INVALID RED1(P) |  |
+| 03/10/24 | TZ GREEN SL(P) |  |
+| 09/10/24 | TZ GREEN(Q) |  |
+| 17/10/24 | TZ GREEN SL(Q) |  |
+| 30/10/24 | TZ GREEN(R) |  |
+| 31/10/24 | TZ GREEN LL(R) |  |
+| 04/11/24 | TZ GREEN LL(R), RED1(R) |  |
+| 05/11/24 | TZ GREEN LL(R), RED1 LL(R) |  |
+| 06/11/24 | INVALID RED1(R) |  |
+| 08/11/24 | RED1(R) |  |
+| 11/11/24 | RED1 LL(R) |  |
+| 12/11/24 | RED1 LL(R) |  |
+| 13/11/24 | RED2(R) |  |
+| 14/11/24 | TZ GREEN LL(R) |  |
+| 18/11/24 | TZ GREEN LL(R) |  |
+| 21/11/24 | TZ GREEN LL(R) |  |
+| 22/11/24 | TZ BUY(R) |  |
+| 25/11/24 | TZ BUY ENTRY(R) |  |
+| 27/11/24 | TZ BUY ENTRY HH(R) |  |
+| 29/11/24 | TZ BUY ENTRY LL(R) |  |
+| 02/12/24 | TZ BUY ENTRY LL(R) |  |
+| 03/12/24 | TZ BUY ENTRY HH(R) |  |
+| 04/12/24 | TZ BUY ENTRY HH(R) |  |
+| 05/12/24 | TZ BUY ENTRY HH(R) |  |
+| 06/12/24 | TZ BUY ENTRY HH(R) |  |
+| 10/12/24 | TZ BUY ENTRY HH(R) |  |
+| 11/12/24 | TZ BUY ENTRY HH(R) |  |
+| 12/12/24 | TZ BUY ENTRY HH(R) |  |
+| 13/12/24 | RED1(R) |  |
+| 16/12/24 | INVALID RED1(R) |  |
+| 17/12/24 | RED1(R) |  |
+| 18/12/24 | RED2(R) |  |
+| 19/12/24 | SAR(R), TZ BUY ENTRY SL(R) |  |
+| 20/12/24 | TZ BUY SL(R) |  |
+| 23/12/24 | TZ GREEN LL(R), TZ BUY SL LL(R) |  |
+| 30/12/24 | TZ GREEN SL(R) |  |
+| 31/12/24 | TZ GREEN(S) |  |
+| 06/01/25 | TZ GREEN LL(S), RED1(S) |  |
+| 08/01/25 | TZ GREEN LL(S), RED1 LL(S) |  |
+| 10/01/25 | TZ GREEN LL(S), RED1 LL(S) |  |
+| 13/01/25 | TZ GREEN SL(S) |  |
+| 20/01/25 | TZ GREEN(T) |  |
+| 22/01/25 | TZ GREEN SL(T) |  |
+| 23/01/25 | TZ GREEN(U) |  |
+| 27/01/25 | TZ GREEN SL(U) |  |
+| 29/01/25 | TZ GREEN(V) |  |
+| 03/02/25 | RED1(V) |  |
+| 05/02/25 | INVALID RED1(V) |  |
+| 07/02/25 | RED1(V) |  |
+| 10/02/25 | RED1 HH(V), RED1 LL(V) |  |
+| 11/02/25 | TZ GREEN LL(V), RED2(V) |  |
+| 12/02/25 | TZ GREEN LL(V) |  |
+| 17/02/25 | TZ GREEN LL(V) |  |
+| 18/02/25 | TZ GREEN LL(V) |  |
+| 20/02/25 | TZ BUY(V) |  |
+| 21/02/25 | TZ BUY HH(V) |  |
+| 25/02/25 | TZ BUY SL(V) |  |
+| 27/02/25 | TZ GREEN SL(V) |  |
+| 05/03/25 | TZ GREEN(W) |  |
+| 10/03/25 | RED1(W) |  |
+| 11/03/25 | RED1 LL(W) |  |
+| 19/03/25 | INVALID RED1(W) |  |
+| 26/03/25 | RED1(W) |  |
+| 27/03/25 | RED1 HH(W) |  |
+| 28/03/25 | INVALID RED1(W) |  |
+| 04/04/25 | RED1(W) |  |
+| 07/04/25 | TZ GREEN LL(W), RED2(W) |  |
+| 08/04/25 | TZ BUY(W) |  |
+| 09/04/25 | TZ BUY HH(W) |  |
+| 11/04/25 | TZ BUY ENTRY(W) |  |
+| 15/04/25 | TZ BUY ENTRY HH(W) |  |
+| 16/04/25 | TZ BUY ENTRY HH(W) |  |
+| 17/04/25 | TZ BUY ENTRY HH(W) |  |
+| 21/04/25 | TZ BUY ENTRY HH(W) |  |
+| 22/04/25 | TZ BUY ENTRY HH(W) |  |
+| 23/04/25 | TZ BUY ENTRY HH(W) |  |
+| 25/04/25 | RED1(W) |  |
+| 28/04/25 | RED1 LL(W) |  |
+| 02/05/25 | RED1 LL(W) |  |
+| 06/05/25 | RED2(W) |  |
+| 09/05/25 | SAR(W), TZ BUY ENTRY LL(W) |  |
+| 12/05/25 | BAR1(W.1) |  |
+| 13/05/25 | BAR1 HH(W.1) |  |
+| 14/05/25 | BAR1 HH(W.1) |  |
+| 15/05/25 | TZ BUY ENTRY HH(W), BAR ENTRY(W.1) |  |
+| 16/05/25 | TZ BUY ENTRY HH(W), BAR ENTRY HH(W.1) |  |
+| 19/05/25 | TZ BUY ENTRY HH(W), BAR ENTRY HH(W.1) |  |
+| 20/05/25 | RED1(W) |  |
+| 21/05/25 | RED1 LL(W) |  |
+| 22/05/25 | BAR ENTRY LL(W.1), RED2(W) |  |
+| 26/05/25 | BAR1(W.2) |  |
+| 27/05/25 | BAR1 HH(W.2) |  |
+| 28/05/25 | BAR SL(W.2), BAR ENTRY LL(W.1) |  |
+| 29/05/25 | BAR ENTRY LL(W.1) |  |
+| 30/05/25 | SAR(W), BAR ENTRY SL(W.1) |  |
+| 03/06/25 | BAR1(W.2) |  |
+| 04/06/25 | BAR1 HH(W.2), BAR1 LL(W.2) |  |
+| 05/06/25 | BAR 2(W.2) |  |
+| 06/06/25 | BAR ENTRY HH(W.2) |  |
+| 09/06/25 | BAR ENTRY HH(W.2) |  |
+| 10/06/25 | BAR ENTRY HH(W.2) |  |
+| 11/06/25 | RED1(W) |  |
+| 12/06/25 | BAR ENTRY SL(W.2), RED2(W) |  |
+| 13/06/25 | BAR1 LL(W.2) |  |
+| 19/06/25 | SAR(W), BAR SL(W.2) |  |
+| 24/06/25 | BAR1(W.3) | INVALID BAR SL(W.2) |
+| 25/06/25 | BAR1 HH(W.3) |  |
+| 26/06/25 | BAR1 HH(W.3) |  |
+| 27/06/25 | BAR ENTRY(W.3) |  |
+| 30/06/25 | BAR ENTRY HH(W.3) |  |
+| 01/07/25 | BAR ENTRY LL(W.3), RED1(W) |  |
+| 02/07/25 | BAR ENTRY LL(W.3), RED1 LL(W) |  |
+| 04/07/25 | RED1 HH(W) |  |
+| 07/07/25 | RED1 HH(W) |  |
+| 09/07/25 | BAR ENTRY HH(W.3), RED1 HH(W) |  |
+| 14/07/25 | BAR ENTRY LL(W.3), RED1 LL(W) |  |
+| 18/07/25 | BAR ENTRY SL(W.3), RED2(W) |  |
+| 21/07/25 | BAR1 LL(W.3) |  |
+| 23/07/25 | BAR1 LL(W.3) |  |
+| 24/07/25 | BAR1 LL(W.3) |  |
+| 25/07/25 | SAR(W), BAR SL(W.3) |  |
+| 28/07/25 | BAR SL2(W.3) |  |
+| 20/08/25 | TZ GREEN(X) |  |
+| 21/08/25 | TZ GREEN SL(X) |  |
+| 01/09/25 | TZ GREEN(Y) |  |
+| 22/09/25 | RED1(Y) |  |
+| 23/09/25 | RED2(Y) |  |
+| 01/10/25 | TZ BUY(Y) |  |
+| 03/10/25 | TZ BUY ENTRY(Y) |  |
+| 06/10/25 | TZ BUY ENTRY HH(Y) |  |
+| 07/10/25 | TZ BUY ENTRY HH(Y) |  |
+| 08/10/25 | TZ BUY ENTRY SL(Y) |  |
+| 10/10/25 | TZ BUY ENTRY(Y) |  |
+| 13/10/25 | TZ BUY ENTRY LL(Y) |  |
+| 14/10/25 | TZ BUY ENTRY SL(Y) |  |
+| 21/10/25 | RED1(Y) |  |
+| 24/10/25 | RED1 HH(Y), RED1 LL(Y) |  |
+| 29/10/25 | INVALID RED1(Y) |  |
+| 31/10/25 | RED1(Y) |  |
+| 03/11/25 | RED1 LL(Y) |  |
+| 06/11/25 | RED2(Y) |  |
+| 07/11/25 | TZ BUY LL(Y) |  |
+| 11/11/25 | BAR1(Y.1) |  |
+| 12/11/25 | BAR ENTRY(Y.1) |  |
+| 13/11/25 | BAR ENTRY SL(Y.1) |  |
+| 14/11/25 | BAR ENTRY SL2(Y.1), RED1(Y) |  |
+| 17/11/25 | INVALID RED1(Y) |  |
+| 18/11/25 | RED1(Y) |  |
+| 21/11/25 | TZ GREEN SL(Y) |  |
+| 26/11/25 | TZ GREEN(Z) |  |
+| 02/12/25 | RED1(Z) |  |
+| 03/12/25 | TZ GREEN SL(Z) |  |
+| 12/12/25 | TZ GREEN(AA) |  |
+| 16/12/25 | TZ GREEN LL(AA) |  |
+| 17/12/25 | TZ GREEN SL(AA) |  |
+| 19/12/25 | TZ GREEN(AB) |  |
+| 30/12/25 | RED1(AB) |  |
+| 02/01/26 | RED1 HH(AB) |  |
+| 05/01/26 | RED1 HH(AB), RED1 LL(AB) |  |
+| 06/01/26 | RED2(AB) |  |
+| 08/01/26 | TZ GREEN SL(AB) |  |
+| 22/01/26 | TZ GREEN(AC) |  |
+| 27/01/26 | TZ GREEN SL(AC) |  |
+| 28/01/26 | TZ GREEN(AD) |  |
+| 30/01/26 | TZ GREEN LL(AD) |  |
+| 01/02/26 | TZ GREEN SL(AD) |  |
+| 03/02/26 | TZ GREEN(AE) |  |
+| 04/02/26 | TZ GREEN LL(AE) |  |
+| 12/02/26 | RED1(AE) |  |
+| 13/02/26 | RED1 HH(AE), RED1 LL(AE) |  |
+| 16/02/26 | TZ GREEN LL(AE), RED1 LL(AE) |  |
+| 19/02/26 | RED1 HH(AE) |  |
+| 20/02/26 | INVALID RED1(AE) |  |
+| 24/02/26 | RED1(AE) |  |
+| 25/02/26 | TZ GREEN SL(AE) |  |
+| 05/03/26 | TZ GREEN(AF) |  |
+| 09/03/26 | TZ GREEN SL(AF) |  |
+| 18/03/26 | TZ GREEN(AG) |  |
+| 20/03/26 | TZ GREEN SL(AG) |  |
+| 25/03/26 | TZ GREEN(AH) |  |
+| 27/03/26 | TZ GREEN SL(AH) |  |
+| 06/04/26 | TZ GREEN(AI) |  |
+| 22/04/26 | RED1(AI) |  |
+| 23/04/26 | RED2(AI) |  |
+| 04/05/26 | TZ BUY(AI) |  |
+| 05/05/26 | TZ BUY ENTRY(AI) |  |
+| 08/05/26 | RED1(AI) |  |
+| 11/05/26 | RED2(AI) |  |
+| 12/05/26 | SAR(AI), TZ BUY ENTRY SL(AI), TZ BUY SL(AI) |  |
+| 13/05/26 | TZ BUY SL LL(AI) |  |
+| 14/05/26 | TZ BUY SL LL(AI) |  |
+| 18/05/26 | TZ BUY SL LL(AI) |  |
+| 27/05/26 | TZ BUY SL LL(AI) |  |
+| 29/05/26 | TZ BUY SL2(AI) |  |
+| 03/07/26 | TZ GREEN(AJ) |  |
+| 07/07/26 | TZ GREEN SL(AJ) |  |
+| 10/07/26 | TZ GREEN(AK) |  |
+| 13/07/26 | TZ GREEN LL(AK) |  |
+| 14/07/26 | TZ GREEN LL(AK) |  |
+| 22/07/26 | TZ GREEN SL(AK) |  |
+| 29/07/26 | TZ GREEN(AL) |  |
+| 31/07/26 | RED1(AL) |  |
+| 03/08/26 | INVALID RED1(AL) |  |
+| 11/08/26 | RED1(AL) |  |
+| 12/08/26 | RED1 LL(AL) |  |
+| 13/08/26 | RED2(AL) |  |
+| 20/08/26 | TZ GREEN SL(AL) |  |
+| 26/08/26 | TZ GREEN(AM) |  |
+| 28/08/26 | RED1(AM) |  |
+| 31/08/26 | TZ GREEN SL(AM) |  |
+| 18/09/26 | TZ GREEN(AN) |  |

@@ -80,7 +80,7 @@
 | 08/12/21 |  |  | BAR1(F.2) |
 | 09/12/21 |  |  | BAR ENTRY(F.2) |
 | 17/12/21 |  |  | BAR ENTRY SL(F.2), BAR SL(F.2), BAR EXIT(F), RED1(F) |
-| 20/12/21 |  | TZ BUY ENTRY SL(F) | BAR SL2(F.2) |
+| 20/12/21 |  | TZ BUY ENTRY SL(F) | BAR SL2(F.1) |
 | 23/12/21 | TZ GREEN(G) |  |  |
 | 06/01/22 | RED1(G) |  |  |
 | 18/01/22 | RED2(G) |  |  |

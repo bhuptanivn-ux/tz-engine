@@ -44,6 +44,7 @@
 | 28/07/17 | BAR1 HH(B.2), BAR1 LL(B.2) |  |
 | 02/08/17 | BAR SL(B.2) |  |
 | 11/08/17 | BAR SL(B.1) |  |
+| 18/08/17 | BAR SL LL(B.1) |  |
 | 28/08/17 | BAR SL2(B.1) |  |
 | 07/09/17 | TZ GREEN(C) |  |
 | 21/09/17 | RED1(C) |  |
@@ -329,6 +330,7 @@
 | 23/10/20 | BAR1(Z.4) |  |
 | 26/10/20 | BAR SL(Z.4) |  |
 | 27/10/20 | SAR(Z), BAR SL(Z.3) |  |
+| 28/10/20 | BAR SL LL(Z.3) |  |
 | 29/10/20 | BAR SL2(Z.3) |  |
 | 05/11/20 | TZ GREEN(AA) |  |
 | 24/11/20 | RED1(AA) |  |
@@ -424,7 +426,8 @@
 | 09/09/21 | BAR ENTRY(AA.5) |  |
 | 17/09/21 | BAR ENTRY LL(AA.5), RED1(AA) |  |
 | 20/09/21 | BAR ENTRY SL(AA.5), BAR SL(AA.5), RED2(AA) |  |
-| 27/09/21 | BAR1(AA.6) |  |
+| 21/09/21 | BAR SL LL(AA.5) |  |
+| 27/09/21 | BAR1(AA.6) | INVALID BAR SL(AA.5) |
 | 28/09/21 | BAR1 HH(AA.6) |  |
 | 06/10/21 | BAR1 HH(AA.6) |  |
 | 08/10/21 | BAR ENTRY(AA.6) |  |
@@ -712,8 +715,9 @@
 | 16/01/24 | INVALID RED1(AN) |  |
 | 20/01/24 | RED1(AN) |  |
 | 23/01/24 | BAR SL(AN.9), RED2(AN) |  |
+| 24/01/24 | BAR SL LL(AN.9) |  |
 | 30/01/24 | BAR1(AN.10) |  |
-| 31/01/24 | BAR ENTRY(AN.10) |  |
+| 31/01/24 | BAR ENTRY(AN.10) | INVALID BAR SL(AN.9) |
 | 01/02/24 | BAR ENTRY HH(AN.10) |  |
 | 02/02/24 | BAR ENTRY HH(AN.10) |  |
 | 05/02/24 | TZ BUY ENTRY HH(AN), BAR ENTRY HH(AN.10) |  |
@@ -829,14 +833,14 @@
 | 27/01/25 | BAR ENTRY SL(AU.5), RED2(AU) |  |
 | 28/01/25 | SAR(AU), BAR SL(AU.5) |  |
 | 01/02/25 | BAR1(AU.6) |  |
-| 04/02/25 | BAR ENTRY(AU.6) |  |
+| 04/02/25 | BAR ENTRY(AU.6) | INVALID BAR SL(AU.5) |
 | 05/02/25 | BAR ENTRY HH(AU.6) |  |
 | 06/02/25 | BAR ENTRY HH(AU.6) |  |
 | 11/02/25 | BAR ENTRY SL(AU.6), BAR SL(AU.6), RED1(AU) |  |
-| 12/02/25 | RED1 LL(AU) |  |
-| 17/02/25 | RED1 LL(AU) |  |
+| 12/02/25 | BAR SL LL(AU.6), RED1 LL(AU) |  |
+| 17/02/25 | BAR SL LL(AU.6), RED1 LL(AU) |  |
 | 19/02/25 | BAR1(AU.6), RED1 HH(AU) |  |
-| 20/02/25 | BAR ENTRY(AU.6) |  |
+| 20/02/25 | BAR ENTRY(AU.6) | INVALID BAR SL(AU.6) |
 | 21/02/25 | BAR ENTRY HH(AU.6) |  |
 | 24/02/25 | BAR ENTRY LL(AU.6), RED1(AU) |  |
 | 25/02/25 | BAR ENTRY SL(AU.6), RED2(AU) |  |
