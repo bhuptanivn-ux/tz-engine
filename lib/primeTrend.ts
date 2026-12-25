@@ -310,7 +310,7 @@ export function isBarRed1Shape(prev: Day, cur: Day): boolean {
   return cur.h <= prev.h && cur.l < prev.l && prev.l - cur.l >= THRESH - EPS && cur.c <= prev.l;
 }
 
-type BarMode = "SEEK_LEVEL_ENTRY" | "SEEK_BAR" | "BAR_ACTIVE" | "BAR_ENTRY_ACTIVE" | "SEEK_REACTIVATION" | "SEEK_BAR_ENTRY_REACTIVATION";
+type BarMode = "SEEK_LEVEL_ENTRY" | "SEEK_BAR" | "BAR_ACTIVE" | "BAR_ENTRY_ACTIVE" | "SEEK_REACTIVATION" | "SEEK_BAR_ENTRY_REACTIVATION" | "SEEK_NEW_BAR";
 
 function sideForBarLevel(level: number): "BAR ENTRY" | "REAR ENTRY" | "REAR RE-ENTER" {
   return level === 0 ? "BAR ENTRY" : level === 1 ? "REAR ENTRY" : "REAR RE-ENTER";
@@ -330,6 +330,7 @@ class BarLevelState {
   // WTF engine's own TZ BUY2 -> RED1-RED2 -> BAR1 cascade. Reset to false
   // every time a fresh BAR ENTRY forms.
   nestedDoorOpen = false;
+  newBarReady = false;
   red: BarRedGate | null = null;
   everSawRed1 = false; // persists even after `red` resolves -- unlocks BAR-seeking permanently
   // Set true the first time a COMBINED BAR ENTRY SL (BAR's own SL also
@@ -509,6 +510,7 @@ function stepBarLevelRaw(
     if (result === "confirmed") {
       s.red = null;
       if (s.mode === "BAR_ENTRY_ACTIVE") s.nestedDoorOpen = true;
+      if (s.mode === "SEEK_NEW_BAR") s.newBarReady = true;
     } else if (result === "invalid") {
       s.red = null;
     }
@@ -652,8 +654,15 @@ function stepBarLevelRaw(
         // highest-ever reference is still on record for that reform.
         s.topRef = Math.max(s.topRef, s.barRefHigh, s.barEntryRefHigh);
         closed = { exitType: "DTF BAR ENTRY SL", exitPrice: (entryDeepSlNow ? s.entryGate.origSl : s.barEntryRefLow) - THRESH };
+        const wasReactivated = s.entryGate.reactivated;
         s.entryGate.onPlainSl(cur);
-        s.mode = "SEEK_BAR_ENTRY_REACTIVATION";
+        // User's rule (LT review): after a REACTIVATED BAR ENTRY's SL, the
+        // next entry needs RED1 -> RED2 (before, on or after the SL day),
+        // then a fresh BAR, then BAR ENTRY above it.
+        if (process.env.BAR_REENTRY_RULE === "1" && wasReactivated) {
+          s.newBarReady = s.nestedDoorOpen;
+          s.mode = "SEEK_NEW_BAR";
+        } else s.mode = "SEEK_BAR_ENTRY_REACTIVATION";
         s.nestedMode = "NONE";
         break;
       }
@@ -730,6 +739,26 @@ function stepBarLevelRaw(
         s.barLog?.push({ date: cur.date, open: false });
       } else if (cur.h > s.topRef) {
         s.topRef = cur.h;
+      }
+      break;
+    }
+    case "SEEK_NEW_BAR": {
+      if (slShape(cur, s.barRefLow)) {
+        s.topRef = Math.max(s.topRef, s.barRefHigh);
+        s.gateEstablished = true;
+        s.mode = "SEEK_REACTIVATION";
+        break;
+      }
+      s.topRef = Math.max(s.topRef, cur.h);
+      if (cur.l < s.barRefLow) s.barRefLow = cur.l;
+      if (s.newBarReady && breakoutShape(prev, cur, prev.h)) {
+        s.barRefHigh = cur.h;
+        s.barRefLow = cur.l;
+        s.barActivationPrice = cur.h;
+        s.barFormationDate = cur.date;
+        s.barRefHighDate = cur.date;
+        s.mode = "BAR_ACTIVE";
+        s.barLog?.push({ date: cur.date, open: false });
       }
       break;
     }
@@ -1695,6 +1724,19 @@ function computeSeniorEscalationGate(
     if (owner === undefined) continue;
     owner.tierDates.push({ tier: 6, date: r.entryDate, endDate: r.exitType !== "still open" ? r.exitDate : null });
   }
+  // ...and PRIME TREND's own BAR / BAR ENTRY that re-forms after its SAR.
+  // Confirmed real-data (LT, E): BAR 15/07/2021, BAR ENTRY 22/07/2021 end
+  // junior F (TZ BUY 12/07/2021).
+  for (const inst of computePrimeTrendCheckpoints(wtfRows, dtfRows, trace)) {
+    const owner = (spansByLetter.get(inst.letter) ?? []).find((sp) => sp.tierDates.some((td) => (td.tier === 4 || td.tier === 4.5) && td.date === inst.formationDate));
+    if (owner === undefined) continue;
+    inst.checkpoints.forEach((c, i) => {
+      if (c.label !== "BAR" && c.label !== "BAR ENTRY") return;
+      const later = inst.checkpoints.slice(i + 1);
+      const end = later.find((x) => x.label === "BAR SL" || (c.label === "BAR ENTRY" && x.label === "BAR ENTRY SL"));
+      owner.tierDates.push({ tier: c.label === "BAR" ? 5.5 : 6, date: c.date, endDate: end !== undefined ? end.date : null });
+    });
+  }
   for (const s of spans) s.tierDates.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   const terminated = new Set<Span>();
@@ -1844,7 +1886,7 @@ export function runWtfTrace(
         dtfDatesByWeek.set(wk, arr);
       }
     }
-    const MAX_ROUNDS = 6;
+    const MAX_ROUNDS = 20;
     lastWtfSettleConverged = false;
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const intervals = barEntryActiveIntervals(wtfRowsForGate, dtfRowsForGate, trace);
@@ -3784,6 +3826,40 @@ export function prepare(wtfRows: OhlcRow[], dtfRows: OhlcRow[], wtfTraceOverride
  * its own stale checkpoints (TZ BUY SL 2021-11-26) the moment A's own
  * row's exitDate (2021-11-16) passed, even though A's reign had not
  * actually ended. */
+/** First day each letter's cycle is over: the day after the SAR 2 of its BAR
+ * SL2s (BAR SL2 -> SAR -> SAR 2). Cached per trace. */
+const haltDatesCache = new WeakMap<WtfTraceEntry[], Map<string, string[]>>();
+function haltDatesByLetter(dtfRows: OhlcRow[], wtfTrace: WtfTraceEntry[]): Map<string, string[]> {
+  const cached = haltDatesCache.get(wtfTrace);
+  if (cached !== undefined) return cached;
+  const halts = new Map<string, string[]>();
+  const dtfDays: Day[] = dtfRows.map((r) => ({ date: r.date, o: r.o, h: r.h, l: r.l, c: r.c }));
+  for (const { day, events } of wtfTrace) {
+    for (const e of events) {
+      const m = /^BAR SL2\(([^)]+)\)$/.exec(e);
+      if (!m) continue;
+      const letter = m[1].split(".")[0];
+      const r = postBarSl2Race(dtfDays, wtfTrace, { family: "TZ BUY 2", letter, formationDate: wtfTrace[0].day.date, endDate: day.date, endEvent: e, endPrice: day.l });
+      if (r === null || r.raceTriggeredDate === null) continue;
+      // Over from the day AFTER the SAR 2 -- the SAR 2 itself still belongs
+      // to (and shows for) the cycle it halts. Last day of data: still that day.
+      const sar2 = r.raceTriggeredDate;
+      const next = dtfDays.find((d) => d.date > sar2);
+      if (next !== undefined) halts.set(letter, [...(halts.get(letter) ?? []), next.date].sort());
+    }
+  }
+  haltDatesCache.set(wtfTrace, halts);
+  return halts;
+}
+/** A halted cycle is over: a BAR ENTRY still open at that SAR 2 ends there,
+ * so it can neither keep another cycle out nor count as an active PRIME
+ * TREND again later. Confirmed real-data (LT): BAR ENTRY 22/07/2021, halt
+ * 12/05/2022, was still counted active in 2023. */
+function capAtHalt(halts: string[] | undefined, since: string, until: string | null): string | null {
+  const halt = (halts ?? []).find((h) => h > since);
+  return halt !== undefined && (until === null || halt < until) ? halt : until;
+}
+
 function buildBarEntryIntervalsByInstance(
   wtfRows: OhlcRow[],
   dtfRows: OhlcRow[],
@@ -3805,7 +3881,9 @@ function buildBarEntryIntervalsByInstance(
   for (const events of postSarEventsByLetter.values()) events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   const result = new Map<string, { entryDate: string; untilDate: string | null }[]>();
+  const haltsByLetter = haltDatesByLetter(dtfRows, wtfTrace);
   const addInterval = (key: string, interval: { entryDate: string; untilDate: string | null }) => {
+    interval = { ...interval, untilDate: capAtHalt(haltsByLetter.get(key.slice(0, key.lastIndexOf("@"))), interval.entryDate, interval.untilDate) };
     const existing = result.get(key);
     if (existing) existing.push(interval);
     else result.set(key, [interval]);
@@ -4215,7 +4293,9 @@ export function barEntryActiveIntervals(wtfRows: OhlcRow[], dtfRows: OhlcRow[], 
   for (const events of postSarEventsByLetter.values()) events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   const result = new Map<string, { sinceDate: string; untilDate: string | null }[]>();
+  const haltsByLetter = haltDatesByLetter(dtfRows, termTrace);
   const addInterval = (letter: string, interval: { sinceDate: string; untilDate: string | null }) => {
+    interval = { ...interval, untilDate: capAtHalt(haltsByLetter.get(letter), interval.sinceDate, interval.untilDate) };
     const existing = result.get(letter);
     if (existing) existing.push(interval);
     else result.set(letter, [interval]);

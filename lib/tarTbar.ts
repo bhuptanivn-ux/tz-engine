@@ -117,7 +117,7 @@
 // there).
 
 import { THRESH, EPS, branchLabel, type Day, type HiddenEventLogEntry } from "./tzEngineWtf";
-import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, ReentryGate, gapDownExit, gapUpEntry, gapUpHeld, gapHeld, entrySlExit, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
+import { runWtfTrace, postBarSl2Race, reinterpretPostBarSl2Spawn, computePrimeTrend, computeStage1Checkpoints, barEntryActiveIntervals, containingWeekStart, stage1TzBuyEndDate, juniorEndedBySenior, computeDtfBarEvents, computePrimeTrendCheckpoints, ReentryGate, gapDownExit, gapUpEntry, gapUpHeld, gapHeld, entrySlExit, type OhlcRow, type WtfInstance, type PostBarSl2Checkpoint, type WtfTraceEntry } from "./primeTrend";
 
 function bar1Shape(prev: Day, cur: Day): boolean {
   return cur.l >= prev.l && cur.h > prev.h && cur.h - prev.h >= THRESH - EPS && cur.c >= prev.h;
@@ -682,6 +682,8 @@ function stepLevelRaw(
     if (!bar1SlNow && cur.h > s.nestedBar1RefHigh) s.nestedBar1RefHigh = cur.h;
     if (!bar1SlNow && cur.l < s.nestedBar1RefLow) s.nestedBar1RefLow = cur.l;
     if (bar1SlNow) {
+      // Shown as its own row. Confirmed real-data (LT, E.1): 09/01/2025.
+      s.checkpoints.push({ date: cur.date, label: "BAR SL", price: s.nestedBar1RefLow });
       s.nestedMode = "DONE";
     } else if (!s.redVoided && s.nestedGate.waitingDay(prev, cur) !== null) {
       // Next green, or above the chain's ratchet high once ENTRY SL 2 or a
@@ -3847,6 +3849,19 @@ export function computeTarTbar(
       const owner = (spansByLetter.get(r.letter) ?? []).find((s) => s.tierDates.some((td) => (td.tier === 4 || td.tier === 4.5) && td.date === r.wtfFormationDate));
       if (owner === undefined) continue;
       owner.tierDates.push({ tier: 6, date: r.entryDate, endDate: r.exitType !== "still open" ? r.exitDate : null });
+    }
+    // ...and PRIME TREND's own BAR / BAR ENTRY that re-forms after its SAR.
+    // Confirmed real-data (LT, E): BAR 15/07/2021, BAR ENTRY 22/07/2021 end
+    // junior F (TZ BUY 12/07/2021).
+    for (const inst of computePrimeTrendCheckpoints(wtfRows, dtfRows)) {
+      const owner = (spansByLetter.get(inst.letter) ?? []).find((sp) => sp.tierDates.some((td) => (td.tier === 4 || td.tier === 4.5) && td.date === inst.formationDate));
+      if (owner === undefined) continue;
+      inst.checkpoints.forEach((c, i) => {
+        if (c.label !== "BAR" && c.label !== "BAR ENTRY") return;
+        const later = inst.checkpoints.slice(i + 1);
+        const end = later.find((x) => x.label === "BAR SL" || (c.label === "BAR ENTRY" && x.label === "BAR ENTRY SL"));
+        owner.tierDates.push({ tier: c.label === "BAR" ? 5.5 : 6, date: c.date, endDate: end !== undefined ? end.date : null });
+      });
     }
     for (const s of spans) s.tierDates.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 

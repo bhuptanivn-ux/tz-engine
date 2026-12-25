@@ -326,7 +326,7 @@ export interface HiddenEventLogEntry {
   letter: string;
   label: string | null;
   date: string;
-  event: "BAR" | "BAR 2" | "BAR SL" | "RED1" | "RED2" | "INVALID RED1";
+  event: "BAR" | "BAR 2" | "BAR SL" | "INVALID BAR SL" | "RED1" | "RED2" | "INVALID RED1";
 }
 
 export class TZEngine {
@@ -1191,7 +1191,23 @@ export class TZEngine {
       const displayEligible = outranked ? [] : eligible;
       if (pcNow !== undefined && pcNow.dormant && pid !== newBranchId) {
         if (exemptionBlockedPids.has(pid)) continue;
-        visible.push(...displayEligible.filter((e) => isMilestone(e) || isSlOrLl(e)));
+        const shown = displayEligible.filter((e) => isMilestone(e) || isSlOrLl(e));
+        // A cycle whose own PRIME TREND is active keeps its BAR family rows
+        // even while a sibling's milestone has it dormant: they drive its
+        // SAR ladders and its halt. Text only -- no state changes here.
+        // Confirmed real-data (LT, letter C): BAR(C.1) 18/08/2014 ... BAR
+        // SL2(C.2) 27/04/2015, SAR 2 07/09/2015.
+        const L = branchLabel(pcNow.id);
+        if (this.barEntryActiveAt !== undefined && this.barEntryActiveAt(L, cur.date, pcNow.bornDate)) {
+          const family = /^(RED1|INVALID RED1|RED2|BAR|BAR 2|BAR SL|BAR SL2|BAR 2 SL|INVALID BAR SL)\(/;
+          const own = [
+            ...displayEligible.filter((e) => family.test(e)),
+            ...this.hiddenEventLog.filter((h) => h.letter === L && h.date === cur.date).map((h) => `${h.event}(${h.label ?? h.letter})`),
+            ...this.barSl2Log.filter((b) => b.date === cur.date && b.label.split(".")[0] === L).map((b) => `BAR SL2(${b.label})`),
+          ];
+          for (const e of own) if (family.test(e) && !shown.includes(e)) shown.push(e);
+        }
+        visible.push(...shown);
         if (eligible.some((e) => isMilestone(e))) pcNow.dormant = false;
       } else {
         visible.push(...displayEligible);
@@ -1334,8 +1350,8 @@ export class TZEngine {
       buy.barDeadLabels = new Set();
       buy.rearWinnerLabel = null;
       // ...except a REAR still alive: the PRIME TREND that just started grew
-      // from it. Confirmed real-data (LT, A): REAR 14/06/2010, BAR ENTRY
-      // 27/09/2010.
+      // from it (REAR -> REAR 2 -> DTF TZ BUY -> BAR ENTRY). Confirmed
+      // real-data (LT, A): REAR 14/06/2010, BAR ENTRY 27/09/2010.
       const rearAlive = buy.rearReenter !== null ? buy.rearReenter.sl === null : buy.rear !== null && buy.rear.sl === null;
       if (!rearAlive) {
         buy.rear = null;
@@ -1881,12 +1897,13 @@ export class TZEngine {
   // BAR SL2(C.1) 13/03/2023, SAR 29/03, SAR 2 31/03/2023 -- 02/05/2023 is
   // TZ GREEN, not BAR(C.2).
   // A REAR after that BAR SL2 restarts the cycle (REAR -> REAR 2 -> DTF TZ
-  // BUY -> BAR ENTRY -> RED1 ...), so the halt ends there.
-  private cycleHaltedByBarSl2Race(letter: string, date: string, bornDate: string): boolean {
+  // BUY -> BAR ENTRY -> RED1 ...), so the halt ends there. `evenAfterRear`
+  // is for the old TZ BUY 2, which stays over.
+  private cycleHaltedByBarSl2Race(letter: string, date: string, bornDate: string, evenAfterRear = false): boolean {
     if (this.sar2DateForBarSl2 === undefined) return false;
     for (const e of this.barSl2Log) {
       if (e.label.split(".")[0] !== letter || e.date < bornDate || e.date > date) continue;
-      if (this.rearLog.some((r) => r.letter === letter && r.date > e.date && r.date <= date)) continue;
+      if (!evenAfterRear && this.rearLog.some((r) => r.letter === letter && r.date > e.date && r.date <= date)) continue;
       const sar2 = this.sar2DateForBarSl2(e.date);
       if (sar2 !== null && date >= sar2) return true;
     }
@@ -2189,6 +2206,9 @@ export class TZEngine {
     }
     const b2 = buy.tzBuy2;
     if (b2.slActive) {
+      // A halted cycle (BAR SL2 -> SAR -> SAR 2) never re-forms its TZ BUY 2:
+      // only REAR or a new cycle's TZ GREEN can follow (LT, letter C, 2018).
+      if (this.cycleHaltedByBarSl2Race(label, cur.date, pc.bornDate, true)) return ev;
       const ref = b2.reentryThreshold !== null ? b2.reentryThreshold : b2.refHigh;
       if (cur.l >= prev.l && cur.h > ref && cur.h - ref >= THRESH - EPS && cur.c >= ref) {
         b2.refHigh = cur.h;
@@ -2288,8 +2308,9 @@ export class TZEngine {
       if (gap >= THRESH - EPS && cur.c <= b2.refLow + EPS) {
         b2.slActive = true;
         // The SL candle's own higher high counts for BAR 2's reference high
-        // (what REAR must clear). Confirmed real-data (LT, A.2): 700.00 ->
-        // 726.45 in the BAR 2 SL week 05/05/2008, so 08/06/2009 is no REAR.
+        // (what REAR must clear). Confirmed real-data (LT, A.2): BAR 2 high
+        // 700.00 -> 726.45 in the BAR 2 SL week 05/05/2008, so 08/06/2009
+        // (close 703.03) is not a REAR.
         if (cur.h > b2.refHigh) b2.refHigh = cur.h;
         ev.push(`BAR 2 SL(${lin.label})`);
         return ev;
@@ -2605,6 +2626,13 @@ export class TZEngine {
               reactivatedThisCandle = true;
               buy.barPending = false;
               linEv.push(`BAR(${lin.label})`);
+              // A re-formed BAR of a cycle asleep behind a junior: its text is
+              // dropped below, so log it like a fresh BAR. Confirmed
+              // real-data (LT): BAR(C.1) 20/10/2014 before BAR 2 27/10/2014.
+              if (pc.dormant && lin.bornDormant) {
+                this.hiddenEventLog.push({ letter: branchLabel(pc.id), label: lin.label, date: cur.date, event: "INVALID BAR SL" });
+                this.hiddenEventLog.push({ letter: branchLabel(pc.id), label: lin.label, date: cur.date, event: "BAR" });
+              }
               // Real-data bug (COCHINSHIP.NS B.2/B.3): a bare, never-escalated
               // sibling that died long before this reform (e.g. a BAR SL with
               // no BAR 2, sitting untouched for months) must not be left in
@@ -2767,8 +2795,8 @@ export class TZEngine {
       const rear = new Rear(rh, rl);
       ev = [`REAR(${labelId})`];
       this.rearLog.push({ letter: labelId, date: cur.date });
-      // A new start: a RED2 left waiting for its BAR 2 from before the crash
-      // must not block this REAR cycle's own RED1.
+      // A new start: nothing left over from before the crash (e.g. a RED2 still
+      // waiting for its BAR 2) may block this REAR cycle's own RED1.
       buy.awaitingBar2SinceRed2 = false;
       buy.red1 = null;
       buy.rearReenter = null;
