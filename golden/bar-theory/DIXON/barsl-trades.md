@@ -9,7 +9,7 @@
 | 7 | I | 02/09/21 | 4223.10 | BAR ENTRY | 21/01/22 | BAR SL | 5054.80 | +19.69% |
 | 8 | O | 04/04/22 | 4399.15 | TZ BUY high | 12/04/22 | TZ BUY ENTRY SL | 4364.40 | -0.79% |
 | 9 | O | 13/04/22 | 4410.15 | re-entry | 18/04/22 | TZ BUY ENTRY SL | 4359.80 | -1.14% |
-| 10 | O | 26/04/22 | 4345.15 gap | TZ BUY high | 02/05/22 | TZ GREEN SL | 4041.15 | -7.00% |
+| 10 | O | 26/04/22 | 4345.15 gap | TZ BUY high | 02/05/22 | TZ BUY ENTRY SL | 4210.80 gap | -3.09% |
 | 11 | P | 04/08/22 | 3817.20 | TZ BUY high | 09/12/22 | BAR SL | 4139.80 | +8.45% |
 | 12 | S | 03/04/23 | 2880.15 gap | TZ BUY high | 26/04/23 | TZ BUY ENTRY SL | 2848.20 | -1.11% |
 | 13 | S | 27/04/23 | 2877.50 | re-entry | 30/10/23 | BAR SL | 5118.80 | +77.89% |
@@ -21,4 +21,4 @@
 | 19 | AH | 08/04/26 | 10572.70 gap | TZ BUY high | 08/05/26 | BAR SL | 10854.80 | +2.67% |
 | 20 | AI | 15/06/26 | 11702.20 gap | TZ BUY high | 10/09/26 | BAR SL | 13578.80 | +16.04% |
 
-Trades 20, wins 13, losses 7, compounded +5778.09%
+Trades 20, wins 13, losses 7, compounded +6024.86%

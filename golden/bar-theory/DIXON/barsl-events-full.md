@@ -377,7 +377,7 @@
 | 18/03/21 | TZ BUY ENTRY HH(H), BAR ENTRY(H.11) |  |
 | 22/03/21 | BAR ENTRY SL(H.11), RED1(H) |  |
 | 23/03/21 | RED2(H) |  |
-| 24/03/21 | SAR(H), BAR SL(H.11) |  |
+| 24/03/21 | BAR SL(H.11), SAR(H) |  |
 | 25/03/21 | BAR SL2(H.11) |  |
 | 07/04/21 | TZ GREEN(I) |  |
 | 12/04/21 | RED1(I) |  |
@@ -511,7 +511,7 @@
 | 26/04/22 | TZ BUY ENTRY(O) |  |
 | 27/04/22 | TZ BUY ENTRY LL(O) |  |
 | 29/04/22 | TZ BUY ENTRY HH(O) |  |
-| 02/05/22 | TZ GREEN SL(O) |  |
+| 02/05/22 | TZ BUY ENTRY SL(O), TZ BUY SL(O), TZ GREEN SL(O) |  |
 | 17/05/22 | TZ GREEN(P) |  |
 | 19/05/22 | RED1(P) |  |
 | 20/05/22 | RED1 HH(P) |  |
@@ -731,7 +731,7 @@
 | 07/03/24 | TZ BUY ENTRY HH(S), BAR ENTRY HH(S.7) |  |
 | 11/03/24 | RED1(S) |  |
 | 12/03/24 | BAR ENTRY SL(S.7), RED2(S) |  |
-| 13/03/24 | SAR(S), BAR SL(S.7) |  |
+| 13/03/24 | BAR SL(S.7), SAR(S) |  |
 | 14/03/24 | BAR SL LL(S.7) |  |
 | 15/03/24 | BAR1(S.8) | INVALID BAR SL(S.7) |
 | 18/03/24 | BAR ENTRY(S.8) |  |

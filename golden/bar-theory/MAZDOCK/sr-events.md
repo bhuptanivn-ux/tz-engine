@@ -28,7 +28,7 @@
 | 02/03/21 |  |  | BAR ENTRY(A.3) |
 | 05/03/21 |  |  | RED1(A) |
 | 15/03/21 |  |  | BAR ENTRY SL(A.3), RED2(A) |
-| 17/03/21 |  |  | SAR(A), BAR SL(A.3), BAR EXIT(A) |
+| 17/03/21 |  |  | BAR SL(A.3), BAR EXIT(A), SAR(A) |
 | 18/03/21 |  |  | BAR SL2(A.3) |
 | 22/03/21 | TZ GREEN(B) |  |  |
 | 25/03/21 | TZ GREEN SL(B) |  |  |
@@ -164,7 +164,7 @@
 | 01/03/23 |  | TZ BUY ENTRY(J) |  |
 | 10/03/23 |  |  | RED1(J) |
 | 13/03/23 |  | TZ BUY ENTRY SL(J) |  |
-| 14/03/23 | TZ GREEN SL(J) |  |  |
+| 14/03/23 | TZ GREEN SL(J) | TZ BUY SL(J) |  |
 | 29/03/23 | TZ GREEN(K) |  |  |
 | 19/04/23 | RED1(K) |  |  |
 | 21/04/23 | INVALID RED1(K) | TZ BUY(K) |  |
@@ -227,7 +227,7 @@
 | 30/07/24 |  |  | BAR ENTRY(K.7) |
 | 31/07/24 |  |  | BAR ENTRY SL(K.7), RED1(K) |
 | 01/08/24 |  |  | BAR ENTRY SL2(K.7), RED2(K) |
-| 05/08/24 |  |  | SAR(K), BAR SL(K.7), BAR EXIT(K) |
+| 05/08/24 |  |  | BAR SL(K.7), BAR EXIT(K), SAR(K) |
 | 06/08/24 |  |  | BAR SL2(K.7) |
 | 03/09/24 | TZ GREEN(L) |  |  |
 | 06/09/24 | RED1(L) |  |  |
@@ -243,7 +243,7 @@
 | 18/10/24 |  | TZ BUY(N) |  |
 | 21/10/24 |  | TZ BUY ENTRY(N) |  |
 | 22/10/24 |  | TZ BUY ENTRY SL(N), TZ BUY SL(N) |  |
-| 25/10/24 | TZ GREEN SL(N) |  |  |
+| 25/10/24 | TZ GREEN SL(N) | TZ BUY SL2(N) |  |
 | 19/11/24 | TZ GREEN(O) |  |  |
 | 21/11/24 | TZ GREEN SL(O) |  |  |
 | 25/11/24 | TZ GREEN(P) |  |  |
@@ -314,7 +314,7 @@
 | 30/12/25 | RED1(T) |  |  |
 | 05/01/26 |  | TZ BUY(T) |  |
 | 16/01/26 |  |  | RED1(T) |
-| 20/01/26 | TZ GREEN SL(T) |  |  |
+| 20/01/26 | TZ GREEN SL(T) | TZ BUY SL(T) |  |
 | 22/01/26 | TZ GREEN(U) |  |  |
 | 23/01/26 | TZ GREEN SL(U) |  |  |
 | 28/01/26 | TZ GREEN(V) |  |  |
@@ -323,7 +323,7 @@
 | 09/02/26 |  | TZ BUY(V) |  |
 | 13/02/26 |  | TZ BUY SL(V) |  |
 | 17/02/26 |  | TZ BUY(V) |  |
-| 23/02/26 | TZ GREEN SL(V) |  |  |
+| 23/02/26 | TZ GREEN SL(V) | TZ BUY SL(V) |  |
 | 05/03/26 | TZ GREEN(W) |  |  |
 | 13/03/26 | RED1(W) |  |  |
 | 17/03/26 |  | TZ BUY(W) |  |

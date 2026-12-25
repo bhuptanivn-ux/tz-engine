@@ -20,6 +20,8 @@
 //   Exit: the first of TZ BUY ENTRY SL, TZ BUY SL, TZ BUY SL2, BAR SL (also
 //   BAR SL again), BAR SL2, TZ GREEN SL. BAR ENTRY SL is an exit only while
 //   TZ BUY ENTRY is not active (the engine records its level only then).
+//   When several SLs of a cycle break the same day, the exit is the highest
+//   one (the first touched). A flat candle is never an SL (engine).
 //
 // Analysis `singleRed` (user, DTF SINGLE RED THEORY; implies exitAtBarSl):
 //   the engine runs with slRules + singleRed. While a cycle is single RED a
@@ -76,7 +78,18 @@ export function computeDtfBarTheoryTrades(rows: HistoryRowLike[], opts: DtfBarTh
     const prev = days[i - 1];
     const day = days[i];
     engine.processTagged(prev, day);
-    for (const lv of engine.dayLevels) {
+    // BAR SL THEORY / DTF SINGLE RED: when several SLs of a cycle break the
+    // same day, the trade exits at the highest one (the first one touched).
+    const best = new Map<number, { text: string; ref: number }>();
+    if (alt) {
+      for (const lv of engine.dayLevels) {
+        if (!exits.has(lv.text)) continue;
+        const b = best.get(lv.seq);
+        if (b === undefined || lv.ref > b.ref) best.set(lv.seq, lv);
+      }
+    }
+    for (const lv0 of engine.dayLevels) {
+      const lv = alt && exits.has(lv0.text) && best.has(lv0.seq) ? { ...lv0, ...best.get(lv0.seq)! } : lv0;
       if (entries.has(lv.text) && !open.has(lv.seq)) {
         const reentry = lv.reentry === true;
         const level = lv.ref + THRESH;

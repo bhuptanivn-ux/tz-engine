@@ -123,6 +123,12 @@ function isRed1(prev: Day, cur: Day): boolean {
   return cur.h <= prev.h && cur.l < prev.l && prev.l - cur.l >= THRESH - EPS && cur.c <= prev.l;
 }
 
+/** slRules (user rule): a flat candle (open = high = low = close) is never an
+ * SL -- not TZ BUY / ENTRY / BAR / SL2 / BAR SL again / TZ GREEN SL. */
+function slHit(cur: Day, refLow: number): boolean {
+  return !(cur.h - cur.l < EPS) && isSl(cur, refLow);
+}
+
 function isSl(cur: Day, refLow: number): boolean {
   return cur.l <= refLow && refLow - cur.l >= THRESH - EPS && cur.c <= refLow + EPS;
 }
@@ -516,6 +522,8 @@ export interface DtfBarTheoryOptions {
    *     is dead after INVALID BAR SL and a newer BAR ENTRY (either order).
    *   BAR ENTRY SL is an exit while TZ BUY ENTRY is not active.
    *   4% rule: on the ENTRY SLs only (not on BAR SL).
+   *   SL order on a day: BAR SL levels, BAR SL, then TZ BUY ENTRY SL / TZ BUY
+   *     SL, then TZ GREEN SL (all shown). A flat candle is never an SL.
    *   Bare TZ BUY SL / bare BAR SL: TZ BUY / BAR again on the next green
    *     candle. While a BAR1 is bare no other BAR forms (only its BAR ENTRY).
    *   No REAR, no DORMANT, no BAR SL3. */
@@ -1569,11 +1577,19 @@ export class DtfBarTheoryEngine {
       redEv = this.evalRed(cyc.red, prev, cur);
       if (redEv.includes("INVALID RED1")) cyc.red = null;
     }
-    if (isSl(cur, cyc.refLow)) {
+    if (slHit(cur, cyc.refLow)) {
+      // TZ GREEN SL ends the cycle; the BAR SL / TZ BUY ENTRY SL / TZ BUY SL
+      // the same day are shown (and exit) first -- they are higher levels.
+      const pre: string[] = [];
+      if (cyc.stz !== null) {
+        this.redArm = false;
+        this.newRed = null;
+        pre.push(...this.evalTzSl(cyc, cyc.stz, prev, cur));
+      }
       cyc.active = false;
       cyc.greenSlToday = true;
       this.level("TZ GREEN SL", cyc.refLow);
-      return ["TZ GREEN SL"];
+      return [...pre, "TZ GREEN SL"];
     }
     const low = quietLl(cur, cyc.refLow);
     if (low !== null) {
@@ -1675,14 +1691,14 @@ export class DtfBarTheoryEngine {
   private evalTzSl(cyc: Cycle, tz: SlTz, prev: Day, cur: Day): string[] {
     const pre: string[] = [];
     let end = false;
-    const s2 = tz.slLevels.find((lv) => !lv.invalid && isSl(cur, lv.refLow));
+    const s2 = tz.slLevels.find((lv) => !lv.invalid && slHit(cur, lv.refLow));
     if (s2 !== undefined) {
       pre.push(`BAR SL2(${s2.label})`);
       this.level("BAR SL2", s2.refLow);
       tz.slLevels = [];
       end = true;
     } else {
-      const re = tz.slLevels.find((lv) => lv.invalid && isSl(cur, lv.refLow));
+      const re = tz.slLevels.find((lv) => lv.invalid && slHit(cur, lv.refLow));
       let fresh: SlLevel | null = null;
       if (re !== undefined) {
         fresh = new SlLevel(re.label, cur.h, cur.l);
@@ -1709,6 +1725,9 @@ export class DtfBarTheoryEngine {
         } else if (cur.h > lv.refHigh) lv.refHigh = cur.h;
       }
       tz.slLevels = tz.slLevels.filter((lv) => !(lv.invalid && lv.newerEntry));
+      // BAR SL before TZ BUY ENTRY SL / TZ BUY SL: a day breaking both shows
+      // both (the BAR's SL is the higher level).
+      pre.push(...this.lineageBarSl(tz, cur, cyc.single));
     }
     const ev = this.evalTzSlDay(cyc, tz, prev, cur);
     if (end) this.endSl(cyc);
@@ -1723,7 +1742,7 @@ export class DtfBarTheoryEngine {
     // SAR (double RED; recorded only): a decisive close below the latest
     // RED2's low, until the new BAR -> BAR ENTRY.
     if (!single && tz.sarRef !== null) {
-      if (isSl(cur, tz.sarRef)) {
+      if (slHit(cur, tz.sarRef)) {
         ev.push("SAR");
         tz.sarRef = null;
       } else {
@@ -1748,7 +1767,7 @@ export class DtfBarTheoryEngine {
     // in single RED, once in double RED (then BAR only, after RED1 -> RED2).
     if (tz.buySl !== null) {
       const b = tz.buySl;
-      if (isSl(cur, b.refLow)) {
+      if (slHit(cur, b.refLow)) {
         tz.buySl = null;
         this.level("TZ BUY SL2", b.refLow);
         this.endSl(cyc);
@@ -1787,7 +1806,7 @@ export class DtfBarTheoryEngine {
         this.disarm(cyc);
         return [...ev, "TZ BUY ENTRY"];
       }
-      const slNow = isSl(cur, s1.refLow);
+      const slNow = slHit(cur, s1.refLow);
       if (cur.h > s1.refHigh) {
         s1.refHigh = cur.h;
         if (!slNow) ev.push("TZ BUY HH");
@@ -1808,7 +1827,7 @@ export class DtfBarTheoryEngine {
     if (s1.alive && tz.entry !== null) {
       // TZ BUY SL after TZ BUY ENTRY (with TZ BUY ENTRY SL if still open).
       const e = tz.entry;
-      const slNow = isSl(cur, s1.refLow);
+      const slNow = slHit(cur, s1.refLow);
       if (cur.h > s1.refHigh) s1.refHigh = cur.h;
       const l1 = quietLl(cur, s1.refLow);
       if (l1 !== null) {
@@ -1836,7 +1855,7 @@ export class DtfBarTheoryEngine {
       }
       if (!e.sl) {
         const eRef = entrySlLevel(e, cur);
-        const eSl = isSl(cur, eRef);
+        const eSl = slHit(cur, eRef);
         if (cur.h > e.refHigh) {
           e.refHigh = cur.h;
           if (!eSl) ev.push("TZ BUY ENTRY HH");
@@ -1863,7 +1882,7 @@ export class DtfBarTheoryEngine {
         }
       } else if (!tz.entryDone) {
         const r = tz.entrySlRef;
-        if (r !== null && isSl(cur, r.refLow)) {
+        if (r !== null && slHit(cur, r.refLow)) {
           tz.entryDone = true;
           tz.entrySlRef = null;
           if (!single) this.startGate(tz);
@@ -1928,23 +1947,18 @@ export class DtfBarTheoryEngine {
     return o - low >= SL_EXTENSION * o - EPS ? o : lin.refLow;
   }
 
-  private evalBarsSl(cyc: Cycle, tz: SlTz, prev: Day, cur: Day): string[] {
-    const single = cyc.single;
-    const g = greenTz(prev, cur);
+  /** BAR SL of a BAR that reached BAR ENTRY (BAR ENTRY SL included): an
+   * exit and a BAR SL level. The next green candle is BAR again, once (the
+   * reactivated BAR's own BAR SL needs RED1 (single) / RED1 -> RED2 (double)
+   * for the next BAR). */
+  private lineageBarSl(tz: SlTz, cur: Day, single: boolean): string[] {
     const ev: string[] = [];
-
-    // (BAR SL2, BAR SL again, BAR SL LL: see evalTzSl.)
-    const w = tz.barSlWait;
     // BAR ENTRY SL is an exit while TZ BUY ENTRY is not active (user rule).
     const tzEntryActive = tz.s1.alive && tz.entry !== null && !tz.entry.sl;
-
-    // BAR SL of a BAR that reached BAR ENTRY (BAR ENTRY SL included): an exit.
-    // The next green candle is BAR again, once (the reactivated BAR's own BAR
-    // SL needs RED1 (single) / RED1 -> RED2 (double) for the next BAR).
     for (const lin of [...tz.bars].reverse()) {
       if (lin.entry === null) continue;
       const level = this.slBarLevel(lin, cur, single);
-      if (!isSl(cur, level)) continue;
+      if (!slHit(cur, level)) continue;
       if (!lin.entry.sl) {
         if (!tzEntryActive) this.level("BAR ENTRY SL", entrySlLevel(lin.entry, cur));
         lin.entry.sl = true;
@@ -1958,6 +1972,23 @@ export class DtfBarTheoryEngine {
       tz.barFree = null;
       return ev;
     }
+    return ev;
+  }
+
+  private evalBarsSl(cyc: Cycle, tz: SlTz, prev: Day, cur: Day): string[] {
+    const single = cyc.single;
+    const g = greenTz(prev, cur);
+    const ev: string[] = [];
+
+    // (BAR SL2, BAR SL again, BAR SL LL: see evalTzSl.)
+    const w = tz.barSlWait;
+    // BAR ENTRY SL is an exit while TZ BUY ENTRY is not active (user rule).
+    const tzEntryActive = tz.s1.alive && tz.entry !== null && !tz.entry.sl;
+
+    // BAR SL of a BAR that reached BAR ENTRY: see lineageBarSl (also run
+    // before the TZ level, see evalTzSl).
+    const sl = this.lineageBarSl(tz, cur, single);
+    if (sl.length > 0) return [...ev, ...sl];
     // BAR1 LL after BAR ENTRY: a day below BAR1's low that closes above it
     // lowers the BAR SL level (no SL).
     for (const lin of tz.bars) {
@@ -2021,7 +2052,7 @@ export class DtfBarTheoryEngine {
         }
         // Bare BAR SL: BAR again on the next green candle (single RED: an exit).
         const level = this.slBarLevel(lin, cur, single);
-        const slNow = isSl(cur, level);
+        const slNow = slHit(cur, level);
         if (cur.h > lin.refHigh) {
           lin.refHigh = cur.h;
           if (!slNow) ev.push(`BAR1 HH(${L})`);
@@ -2042,7 +2073,7 @@ export class DtfBarTheoryEngine {
       const b = lin.entry;
       if (!b.sl) {
         const ref = entrySlLevel(b, cur);
-        const slNow = isSl(cur, ref);
+        const slNow = slHit(cur, ref);
         if (cur.h > b.refHigh) {
           b.refHigh = cur.h;
           if (!slNow) ev.push(`BAR ENTRY HH(${L})`);
@@ -2065,7 +2096,7 @@ export class DtfBarTheoryEngine {
       }
       if (lin.entryDone || lin.noReentry) continue;
       const r = lin.entrySlRef;
-      if (r !== null && isSl(cur, r.refLow)) {
+      if (r !== null && slHit(cur, r.refLow)) {
         lin.entryDone = true;
         lin.entrySlRef = null;
         ev.push(`BAR ENTRY SL2(${L})`);

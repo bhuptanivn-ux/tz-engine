@@ -1,6 +1,6 @@
 | # | Cycle | Entry date | Entry | Entry by | Exit date | Exit by | Exit | P/L |
 |---|---|---|---|---|---|---|---|---|
-| 1 | A | 30/12/19 | 180.16 | TZ BUY high | 23/03/20 | BAR SL | 180.69 close | +0.29% |
+| 1 | A | 30/12/19 | 180.16 | TZ BUY high | 24/03/20 | BAR SL | 172.00 gap | -4.53% |
 | 2 | B | 05/06/20 | 291.98 gap | TZ BUY high | 11/06/20 | TZ BUY ENTRY SL | 287.00 | -1.71% |
 | 3 | B | 07/09/20 | 283.00 | TZ BUY high | 09/09/20 | TZ BUY ENTRY SL | 269.80 | -4.66% |
 | 4 | B | 10/09/20 | 272.20 gap | re-entry | 15/10/20 | TZ BUY ENTRY SL | 265.80 | -2.35% |
@@ -24,4 +24,4 @@
 | 22 | Y | 12/11/25 | 712.70 gap | BAR ENTRY | 13/11/25 | BAR ENTRY SL | 710.90 | -0.25% |
 | 23 | AI | 05/05/26 | 556.75 | TZ BUY high | 12/05/26 | TZ BUY ENTRY SL | 550.45 | -1.13% |
 
-Trades 23, wins 8, losses 15, compounded +194.65%
+Trades 23, wins 7, losses 16, compounded +180.48%

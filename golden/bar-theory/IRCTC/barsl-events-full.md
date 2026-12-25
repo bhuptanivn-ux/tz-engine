@@ -43,8 +43,8 @@
 | 27/02/20 | RED1(A) |  |
 | 28/02/20 | RED2(A) |  |
 | 02/03/20 | SAR(A) |  |
-| 23/03/20 | BAR ENTRY SL(A.1), BAR SL(A.1) |  |
-| 24/03/20 | BAR SL2(A.1), TZ BUY ENTRY SL(A), TZ BUY SL(A) |  |
+| 24/03/20 | BAR ENTRY SL(A.1), BAR SL(A.1), TZ BUY ENTRY SL(A), TZ BUY SL(A) |  |
+| 25/03/20 | BAR SL2(A.1), TZ BUY SL2(A) |  |
 | 07/04/20 | TZ GREEN(B) |  |
 | 23/04/20 | RED1(B) |  |
 | 24/04/20 | RED2(B) |  |
@@ -325,7 +325,7 @@
 | 16/03/23 | TZ BUY LL(I) |  |
 | 17/03/23 | TZ BUY ENTRY(I) |  |
 | 20/03/23 | TZ BUY ENTRY SL(I) |  |
-| 27/03/23 | TZ GREEN SL(I) |  |
+| 27/03/23 | TZ BUY SL(I), TZ GREEN SL(I) |  |
 | 31/03/23 | TZ GREEN(J) |  |
 | 03/04/23 | TZ GREEN LL(J) |  |
 | 05/04/23 | TZ GREEN LL(J) |  |
@@ -433,7 +433,7 @@
 | 07/03/24 | BAR1(K.3) |  |
 | 11/03/24 | BAR1 HH(K.3) |  |
 | 12/03/24 | BAR SL(K.3) |  |
-| 13/03/24 | SAR(K), BAR SL(K.2) |  |
+| 13/03/24 | BAR SL(K.2), SAR(K) |  |
 | 14/03/24 | BAR SL LL(K.2) |  |
 | 15/03/24 | BAR1(K.2) |  |
 | 18/03/24 | BAR ENTRY(K.2) |  |
@@ -481,7 +481,7 @@
 | 31/07/24 | RED1(M) |  |
 | 01/08/24 | TZ BUY ENTRY SL(M) |  |
 | 02/08/24 | TZ BUY SL(M) |  |
-| 05/08/24 | TZ GREEN SL(M) |  |
+| 05/08/24 | TZ BUY SL2(M), TZ GREEN SL(M) |  |
 | 19/08/24 | TZ GREEN(N) |  |
 | 23/08/24 | TZ GREEN SL(N) |  |
 | 30/08/24 | TZ GREEN(O) |  |
@@ -527,7 +527,7 @@
 | 19/12/24 | SAR(R), TZ BUY ENTRY SL(R) |  |
 | 20/12/24 | TZ BUY SL(R) |  |
 | 23/12/24 | TZ GREEN LL(R), TZ BUY SL LL(R) |  |
-| 30/12/24 | TZ GREEN SL(R) |  |
+| 30/12/24 | TZ BUY SL2(R), TZ GREEN SL(R) |  |
 | 31/12/24 | TZ GREEN(S) |  |
 | 06/01/25 | TZ GREEN LL(S), RED1(S) |  |
 | 08/01/25 | TZ GREEN LL(S), RED1 LL(S) |  |
@@ -596,7 +596,7 @@
 | 11/06/25 | RED1(W) |  |
 | 12/06/25 | BAR ENTRY SL(W.2), RED2(W) |  |
 | 13/06/25 | BAR1 LL(W.2) |  |
-| 19/06/25 | SAR(W), BAR SL(W.2) |  |
+| 19/06/25 | BAR SL(W.2), SAR(W) |  |
 | 24/06/25 | BAR1(W.3) | INVALID BAR SL(W.2) |
 | 25/06/25 | BAR1 HH(W.3) |  |
 | 26/06/25 | BAR1 HH(W.3) |  |
@@ -612,7 +612,7 @@
 | 21/07/25 | BAR1 LL(W.3) |  |
 | 23/07/25 | BAR1 LL(W.3) |  |
 | 24/07/25 | BAR1 LL(W.3) |  |
-| 25/07/25 | SAR(W), BAR SL(W.3) |  |
+| 25/07/25 | BAR SL(W.3), SAR(W) |  |
 | 28/07/25 | BAR SL2(W.3) |  |
 | 20/08/25 | TZ GREEN(X) |  |
 | 21/08/25 | TZ GREEN SL(X) |  |
@@ -640,7 +640,7 @@
 | 14/11/25 | BAR ENTRY SL2(Y.1), RED1(Y) |  |
 | 17/11/25 | INVALID RED1(Y) |  |
 | 18/11/25 | RED1(Y) |  |
-| 21/11/25 | TZ GREEN SL(Y) |  |
+| 21/11/25 | BAR SL(Y.1), TZ BUY SL(Y), TZ GREEN SL(Y) |  |
 | 26/11/25 | TZ GREEN(Z) |  |
 | 02/12/25 | RED1(Z) |  |
 | 03/12/25 | TZ GREEN SL(Z) |  |
