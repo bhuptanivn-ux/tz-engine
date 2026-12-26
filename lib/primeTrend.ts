@@ -2936,6 +2936,72 @@ export function reinterpretPostBarSl2Spawn(
   };
 }
 
+/** A BAR ENTRY still open when its WTF instance ends at BAR SL2: walks the
+ * days after it until the entry really closes -- its own SL (DTF TZ BUY SL
+ * or BAR ENTRY SL) or the SAR below the BAR SL2 low (ratcheting; dropped by
+ * a fresh BAR 2, re-armed by a later RED2/BAR SL2 of the same letter).
+ * After a SAR, `watch` carries the frozen BAR ENTRY's own SL/reactivations
+ * up to the SAR 2, same as postSarWatch in simulateDtfAll. */
+function runOpenEntryPastBarSl2(
+  dtfDays: Day[],
+  wtfTrace: WtfTraceEntry[],
+  inst: WtfInstance,
+  startIdx: number,
+  s1: Stage | null,
+  barState: BarLevelState
+): { row: { exitType: string; exitDate: string; exitPrice: number }; watch: PostBarSl2Checkpoint[] } {
+  const bar2 = new RegExp(`^BAR 2\\(${inst.letter}(?:\\.\\d+)?\\)$`);
+  const anchor = new RegExp(`^(?:RED2\\(${inst.letter}\\)|BAR SL2\\(${inst.letter}\\.\\d+\\))$`);
+  const cycleOver = new RegExp(`^TZ (?:GREEN|BUY|BUY 2) SL\\((?:[A-Z]+/)*${inst.letter}(?:/[A-Z]+)*\\)$`);
+  const later = wtfTrace.filter((t) => t.day.date > inst.endDate);
+  const race = postBarSl2Race(dtfDays, wtfTrace, inst);
+  const sar2Date = race !== null ? race.raceTriggeredDate : null;
+  const watch: PostBarSl2Checkpoint[] = [];
+  let row: { exitType: string; exitDate: string; exitPrice: number } | null = null;
+  let sarRef: number | null = inst.endPrice;
+  let w = 0;
+  for (let i = startIdx; i < dtfDays.length; i++) {
+    const prev = dtfDays[i - 1];
+    const cur = dtfDays[i];
+    // A weekly event counts from the first day after its own week.
+    while (w + 1 < later.length && later[w + 1].day.date <= cur.date) {
+      const { day, events } = later[w];
+      w += 1;
+      const over = events.find((e) => cycleOver.test(e));
+      if (over !== undefined) return { row: row ?? { exitType: over, exitDate: day.date, exitPrice: day.l }, watch };
+      if (events.some((e) => bar2.test(e))) sarRef = null;
+      if (events.some((e) => anchor.test(e))) sarRef = day.l;
+    }
+    if (s1 !== null && s1.active) {
+      if (slShape(cur, s1.refLow)) {
+        if (row === null) row = { exitType: "DTF TZ BUY SL (wipes ENTRY)", exitDate: cur.date, exitPrice: s1.refLow };
+        else watch.push({ date: cur.date, label: "BAR ENTRY SL", price: s1.refLow });
+        return { row, watch };
+      }
+      if (cur.l < s1.refLow) s1.refLow = cur.l;
+      if (cur.h > s1.refHigh) s1.refHigh = cur.h;
+    }
+    const before = barState.mode;
+    const { opened, closed } = stepBarLevel(barState, prev, cur, false);
+    if (closed) {
+      if (row === null) return { row: { exitType: closed.exitType, exitDate: cur.date, exitPrice: closed.exitPrice }, watch };
+      watch.push({ date: cur.date, label: closed.exitType.includes("BAR SL") ? "BAR SL" : "BAR ENTRY SL", price: closed.exitPrice });
+    }
+    if (opened) watch.push({ date: cur.date, label: "BAR ENTRY", price: opened.price });
+    else if (before !== "BAR_ACTIVE" && barState.mode === "BAR_ACTIVE") watch.push({ date: cur.date, label: "BAR", price: barState.barActivationPrice as number });
+    if (row === null && sarRef !== null) {
+      if (slShape(cur, sarRef)) {
+        row = { exitType: "DTF SAR", exitDate: cur.date, exitPrice: gapDownExit(Math.max(sarRef, barState.barEntryRefLow - THRESH), cur) };
+      } else if (cur.l < sarRef) {
+        sarRef = cur.l;
+      }
+    }
+    if (row !== null && sar2Date !== null && cur.date >= sar2Date) return { row, watch };
+  }
+  const last = dtfDays[dtfDays.length - 1];
+  return { row: row ?? { exitType: "still open", exitDate: last.date, exitPrice: last.c }, watch };
+}
+
 function simulateDtfAll(
   dtfDays: Day[],
   wtfTrace: WtfTraceEntry[],
@@ -3567,6 +3633,24 @@ function simulateDtfAll(
   // Window ended with an open BAR-ENTRY-level row -- the exit is whatever
   // ended this WTF instance (already resolved on inst), same as the old
   // Stage 2 "still open" handling.
+  // Except when it ended at BAR SL2: per the user's own rule the exit is
+  // BAR SL2 -> SAR, never the BAR SL2 week itself, so the open BAR ENTRY
+  // keeps running (own SL first, else SAR) until it really closes.
+  // Confirmed real-data (RELINFRA, letter A): BAR SL2(A.1) 02/06/2008, SAR
+  // 20/06/2008 (level 976.35), SAR 2 23/06/2008 -- the trade was closed at
+  // the 02/06 week's low, which also hid the SAR and SAR 2.
+  if (
+    inst.endEvent !== null &&
+    inst.endEvent.startsWith("BAR SL2(") &&
+    barState !== null &&
+    barState.mode === "BAR_ENTRY_ACTIVE" &&
+    barState.rowEntryDate !== null
+  ) {
+    const { row, watch } = runOpenEntryPastBarSl2(dtfDays, wtfTrace, inst, i, s1, barState);
+    pushRow(barState.level, sideForBarLevel(barState.level), barState.rowEntryDate, barState.rowEntryPrice as number, row.exitType, row.exitDate, row.exitPrice, barState.rowHH, barState.rowHHDate);
+    sarCheckpoints.push(...watch);
+    barState = null;
+  }
   if (barState !== null && barState.mode === "BAR_ENTRY_ACTIVE" && barState.rowEntryDate !== null) {
     const exitType = inst.endEvent !== null ? inst.endEvent : "still open";
     pushRow(
