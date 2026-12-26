@@ -520,7 +520,8 @@ export interface DtfBarTheoryOptions {
    *     (hidden, once per level); after it an SL below the low is BAR SL
    *     again (an exit, a new level, BAR on the next green candle). A level
    *     is dead after INVALID BAR SL and a newer BAR ENTRY (either order).
-   *   BAR ENTRY SL is an exit while TZ BUY ENTRY is not active.
+   *   BAR ENTRY SL is the exit of a trade opened at BAR ENTRY (re-entries and
+   *     BAR ENTRY reactivations included); its level is always recorded.
    *   4% rule: on the ENTRY SLs only (not on BAR SL).
    *   SL order on a day: BAR SL levels, BAR SL, then TZ BUY ENTRY SL / TZ BUY
    *     SL, then TZ GREEN SL (all shown). A flat candle is never an SL.
@@ -1953,14 +1954,12 @@ export class DtfBarTheoryEngine {
    * for the next BAR). */
   private lineageBarSl(tz: SlTz, cur: Day, single: boolean): string[] {
     const ev: string[] = [];
-    // BAR ENTRY SL is an exit while TZ BUY ENTRY is not active (user rule).
-    const tzEntryActive = tz.s1.alive && tz.entry !== null && !tz.entry.sl;
     for (const lin of [...tz.bars].reverse()) {
       if (lin.entry === null) continue;
       const level = this.slBarLevel(lin, cur, single);
       if (!slHit(cur, level)) continue;
       if (!lin.entry.sl) {
-        if (!tzEntryActive) this.level("BAR ENTRY SL", entrySlLevel(lin.entry, cur));
+        this.level("BAR ENTRY SL", entrySlLevel(lin.entry, cur));
         lin.entry.sl = true;
         ev.push(`BAR ENTRY SL(${lin.label})`);
       }
@@ -1982,8 +1981,6 @@ export class DtfBarTheoryEngine {
 
     // (BAR SL2, BAR SL again, BAR SL LL: see evalTzSl.)
     const w = tz.barSlWait;
-    // BAR ENTRY SL is an exit while TZ BUY ENTRY is not active (user rule).
-    const tzEntryActive = tz.s1.alive && tz.entry !== null && !tz.entry.sl;
 
     // BAR SL of a BAR that reached BAR ENTRY: see lineageBarSl (also run
     // before the TZ level, see evalTzSl).
@@ -2085,7 +2082,7 @@ export class DtfBarTheoryEngine {
         }
         if (slNow) {
           // BAR ENTRY SL: BAR ENTRY again on the next green candle, once.
-          if (!tzEntryActive) this.level("BAR ENTRY SL", ref);
+          this.level("BAR ENTRY SL", ref); // the exit of a trade opened at BAR ENTRY
           b.sl = true;
           lin.entrySlFired = true;
           ev.push(`BAR ENTRY SL(${L})`);

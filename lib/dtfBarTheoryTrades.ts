@@ -18,8 +18,8 @@
 //   TZ BUY ENTRY / BAR ENTRY (reactivations included) re-enters (BAR1's high
 //   + 0.20; previous high + 0.20 for a reactivation on a green candle).
 //   Exit: the first of TZ BUY ENTRY SL, TZ BUY SL, TZ BUY SL2, BAR SL (also
-//   BAR SL again), BAR SL2, TZ GREEN SL. BAR ENTRY SL is an exit only while
-//   TZ BUY ENTRY is not active (the engine records its level only then).
+//   BAR SL again), BAR SL2, TZ GREEN SL. A trade opened at BAR ENTRY (re-entry
+//   or BAR ENTRY reactivation) also exits at BAR ENTRY SL.
 //   When several SLs of a cycle break the same day, the exit is the highest
 //   one (the first touched). A flat candle is never an SL (engine).
 //
@@ -60,7 +60,7 @@ export interface DtfBarTheoryTrade {
 }
 
 const EXITS = new Set(["TZ BUY ENTRY SL", "BAR SL3", "TZ GREEN SL"]);
-const EXITS_SL_RULES = new Set(["TZ BUY ENTRY SL", "TZ BUY SL", "TZ BUY SL2", "BAR SL", "BAR SL2", "BAR ENTRY SL", "TZ GREEN SL", "RED2 EXIT"]);
+const EXITS_SL_RULES = new Set(["TZ BUY ENTRY SL", "TZ BUY SL", "TZ BUY SL2", "BAR SL", "BAR SL2", "TZ GREEN SL", "RED2 EXIT"]);
 const ENTRIES_SL_RULES = new Set(["TZ BUY ENTRY", "BAR ENTRY"]);
 
 export function computeDtfBarTheoryTrades(rows: HistoryRowLike[], opts: DtfBarTheoryTradeOptions = {}): DtfBarTheoryTrade[] {
@@ -81,15 +81,19 @@ export function computeDtfBarTheoryTrades(rows: HistoryRowLike[], opts: DtfBarTh
     // BAR SL THEORY / DTF SINGLE RED: when several SLs of a cycle break the
     // same day, the trade exits at the highest one (the first one touched).
     const best = new Map<number, { text: string; ref: number }>();
+    // BAR ENTRY SL is the exit of a trade opened at BAR ENTRY (user rule).
+    const isExit = (lv: { seq: number; text: string }) =>
+      exits.has(lv.text) ||
+      (alt && lv.text === "BAR ENTRY SL" && open.has(lv.seq) && open.get(lv.seq)!.entryKind.startsWith("BAR ENTRY"));
     if (alt) {
       for (const lv of engine.dayLevels) {
-        if (!exits.has(lv.text)) continue;
+        if (!isExit(lv)) continue;
         const b = best.get(lv.seq);
         if (b === undefined || lv.ref > b.ref) best.set(lv.seq, lv);
       }
     }
     for (const lv0 of engine.dayLevels) {
-      const lv = alt && exits.has(lv0.text) && best.has(lv0.seq) ? { ...lv0, ...best.get(lv0.seq)! } : lv0;
+      const lv = alt && isExit(lv0) && best.has(lv0.seq) ? { ...lv0, ...best.get(lv0.seq)! } : lv0;
       if (entries.has(lv.text) && !open.has(lv.seq)) {
         const reentry = lv.reentry === true;
         const level = lv.ref + THRESH;
@@ -109,7 +113,7 @@ export function computeDtfBarTheoryTrades(rows: HistoryRowLike[], opts: DtfBarTh
         };
         open.set(lv.seq, t);
         trades.push(t);
-      } else if (exits.has(lv.text) && open.has(lv.seq)) {
+      } else if (open.has(lv.seq) && isExit(lv)) {
         const t = open.get(lv.seq)!;
         open.delete(lv.seq);
         t.exitDate = day.date;

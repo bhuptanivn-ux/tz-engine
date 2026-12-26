@@ -160,7 +160,7 @@
 | 28/04/20 |  |  | INVALID RED1(Z) |
 | 29/04/20 |  |  | BAR1(Z.1), INVALID RED1(Z) |
 | 30/04/20 |  |  | BAR ENTRY(Z.1) |
-| 04/05/20 |  |  | RED1(Z), BAR ENTRY SL(Z.1) |
+| 04/05/20 |  |  | RED1(Z), BAR ENTRY SL(Z.1), BAR EXIT(Z) |
 | 07/05/20 |  |  | BAR1(Z.2) |
 | 12/05/20 |  |  | RED1(Z) |
 | 13/05/20 |  |  | BAR 2(Z.2), INVALID RED1(Z) |
@@ -255,13 +255,13 @@
 | 30/12/21 |  |  | BAR SL(AA.8) |
 | 07/01/22 |  |  | BAR1(AA.8) |
 | 19/01/22 |  |  | BAR ENTRY(AA.8) |
-| 24/01/22 |  |  | BAR ENTRY SL(AA.8), RED1(AA) |
+| 24/01/22 |  |  | BAR ENTRY SL(AA.8), BAR EXIT(AA), RED1(AA) |
 | 02/02/22 |  |  | BAR ENTRY(AA.8) |
 | 07/02/22 |  |  | RED1(AA) |
 | 08/02/22 |  |  | RED2(AA) |
 | 16/02/22 |  |  | BAR1(AA.9) |
 | 21/02/22 |  |  | BAR SL(AA.9) |
-| 24/02/22 |  |  | SAR(AA), BAR ENTRY SL(AA.8) |
+| 24/02/22 |  |  | SAR(AA), BAR ENTRY SL(AA.8), BAR EXIT(AA) |
 | 02/03/22 |  |  | BAR1(AA.9) |
 | 03/03/22 |  |  | BAR 2(AA.9) |
 | 07/03/22 |  |  | RED1(AA) |
@@ -273,9 +273,9 @@
 | 19/04/22 |  |  | SAR(AA) |
 | 28/04/22 |  |  | BAR1(AA.10) |
 | 29/04/22 |  |  | BAR ENTRY(AA.10) |
-| 04/05/22 |  |  | BAR ENTRY SL(AA.10), RED1(AA) |
+| 04/05/22 |  |  | BAR ENTRY SL(AA.10), BAR EXIT(AA), RED1(AA) |
 | 05/05/22 |  |  | BAR ENTRY SL2(AA.10), RED2(AA) |
-| 06/05/22 |  |  | BAR SL(AA.10), BAR EXIT(AA), SAR(AA) |
+| 06/05/22 |  |  | BAR SL(AA.10), SAR(AA) |
 | 09/05/22 |  |  | BAR SL2(AA.10) |
 | 17/05/22 | TZ GREEN(AB) |  |  |
 | 19/05/22 | RED1(AB) |  |  |
@@ -402,8 +402,8 @@
 | 23/02/24 |  |  | BAR1(AN.11) |
 | 27/02/24 |  |  | BAR ENTRY(AN.11) |
 | 05/03/24 |  |  | RED1(AN) |
-| 07/03/24 |  |  | BAR ENTRY SL(AN.11), RED2(AN) |
-| 11/03/24 |  |  | BAR SL(AN.11), BAR EXIT(AN), SAR(AN) |
+| 07/03/24 |  |  | BAR ENTRY SL(AN.11), BAR EXIT(AN), RED2(AN) |
+| 11/03/24 |  |  | BAR SL(AN.11), SAR(AN) |
 | 12/03/24 |  |  | BAR SL2(AN.11) |
 | 21/03/24 | TZ GREEN(AO) |  |  |
 | 08/04/24 | RED1(AO) |  |  |
@@ -464,13 +464,13 @@
 | 28/01/25 |  |  | BAR SL(AU.5), TZ BUY ENTRY EXIT(AU), SAR(AU) |
 | 01/02/25 |  |  | BAR1(AU.6) |
 | 04/02/25 |  |  | BAR ENTRY(AU.6) |
-| 11/02/25 |  |  | BAR ENTRY SL(AU.6), BAR SL(AU.6), BAR EXIT(AU), RED1(AU) |
+| 11/02/25 |  |  | BAR ENTRY SL(AU.6), BAR EXIT(AU), BAR SL(AU.6), RED1(AU) |
 | 19/02/25 |  |  | BAR1(AU.6) |
 | 20/02/25 |  |  | BAR ENTRY(AU.6) |
 | 24/02/25 |  |  | RED1(AU) |
-| 25/02/25 |  |  | BAR ENTRY SL(AU.6), RED2(AU) |
+| 25/02/25 |  |  | BAR ENTRY SL(AU.6), BAR EXIT(AU), RED2(AU) |
 | 27/02/25 |  |  | SAR(AU), BAR ENTRY SL2(AU.6) |
-| 28/02/25 |  |  | BAR SL(AU.6), BAR EXIT(AU) |
+| 28/02/25 |  |  | BAR SL(AU.6) |
 | 03/03/25 |  |  | BAR SL2(AU.6) |
 | 12/03/25 | TZ GREEN(AV) |  |  |
 | 26/03/25 | RED1(AV) |  |  |

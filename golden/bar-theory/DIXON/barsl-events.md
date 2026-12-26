@@ -33,7 +33,7 @@
 | 03/05/18 |  |  | BAR SL(B.4) |
 | 04/05/18 |  |  | BAR1(B.4) |
 | 23/05/18 |  |  | BAR SL(B.4) |
-| 31/05/18 |  |  | BAR ENTRY SL(B.3), BAR SL(B.3), BAR EXIT(B) |
+| 31/05/18 |  |  | BAR ENTRY SL(B.3), BAR EXIT(B), BAR SL(B.3) |
 | 15/06/18 |  |  | BAR SL2(B.3) |
 | 29/06/18 | TZ GREEN(C) |  |  |
 | 16/07/18 | RED1(C) |  |  |
@@ -153,9 +153,9 @@
 | 08/10/20 |  |  | BAR SL(H.7), TZ BUY ENTRY EXIT(H), RED2(H) |
 | 13/10/20 |  |  | BAR1(H.8) |
 | 14/10/20 |  |  | BAR ENTRY(H.8) |
-| 15/10/20 |  |  | BAR ENTRY SL(H.8), RED1(H) |
+| 15/10/20 |  |  | BAR ENTRY SL(H.8), BAR EXIT(H), RED1(H) |
 | 19/10/20 |  |  | BAR ENTRY(H.8) |
-| 28/10/20 |  |  | BAR ENTRY SL(H.8), RED1(H) |
+| 28/10/20 |  |  | BAR ENTRY SL(H.8), BAR EXIT(H), RED1(H) |
 | 29/10/20 |  |  | RED2(H) |
 | 30/10/20 |  |  | BAR1(H.9) |
 | 02/11/20 |  |  | BAR 2(H.9) |
@@ -170,7 +170,7 @@
 | 28/12/20 |  |  | BAR1(H.10) |
 | 06/01/21 |  |  | BAR ENTRY(H.10) |
 | 11/01/21 |  |  | RED1(H) |
-| 25/01/21 |  |  | BAR ENTRY SL(H.10) |
+| 25/01/21 |  |  | BAR ENTRY SL(H.10), BAR EXIT(H) |
 | 01/02/21 |  |  | BAR ENTRY(H.10) |
 | 12/02/21 |  |  | RED1(H) |
 | 18/02/21 |  |  | INVALID RED1(H) |
@@ -180,11 +180,11 @@
 | 02/03/21 |  |  | RED2(H) |
 | 09/03/21 |  |  | BAR1(H.11) |
 | 12/03/21 |  |  | BAR ENTRY(H.11) |
-| 17/03/21 |  |  | BAR ENTRY SL(H.11), RED1(H) |
+| 17/03/21 |  |  | BAR ENTRY SL(H.11), BAR EXIT(H), RED1(H) |
 | 18/03/21 |  |  | BAR ENTRY(H.11) |
-| 22/03/21 |  |  | BAR ENTRY SL(H.11), RED1(H) |
+| 22/03/21 |  |  | BAR ENTRY SL(H.11), BAR EXIT(H), RED1(H) |
 | 23/03/21 |  |  | RED2(H) |
-| 24/03/21 |  |  | BAR SL(H.11), BAR EXIT(H), SAR(H) |
+| 24/03/21 |  |  | BAR SL(H.11), SAR(H) |
 | 25/03/21 |  |  | BAR SL2(H.11) |
 | 07/04/21 | TZ GREEN(I) |  |  |
 | 12/04/21 | RED1(I) |  |  |
@@ -207,7 +207,7 @@
 | 24/08/21 |  |  | BAR SL(I.1), TZ BUY ENTRY EXIT(I) |
 | 26/08/21 |  |  | BAR1(I.1) |
 | 02/09/21 |  |  | BAR ENTRY(I.1) |
-| 21/09/21 |  |  | BAR ENTRY SL(I.1), RED1(I) |
+| 21/09/21 |  |  | BAR ENTRY SL(I.1), BAR EXIT(I), RED1(I) |
 | 22/09/21 |  |  | BAR ENTRY(I.1) |
 | 20/10/21 |  |  | RED1(I) |
 | 25/10/21 |  |  | RED2(I) |
@@ -215,16 +215,16 @@
 | 02/11/21 |  |  | BAR ENTRY(I.3) |
 | 08/11/21 |  |  | RED1(I) |
 | 11/11/21 |  |  | RED2(I) |
-| 22/11/21 |  |  | SAR(I), BAR ENTRY SL(I.3) |
+| 22/11/21 |  |  | SAR(I), BAR ENTRY SL(I.3), BAR EXIT(I) |
 | 25/11/21 |  |  | BAR1(I.4) |
 | 29/11/21 |  |  | BAR SL(I.4) |
 | 03/12/21 |  |  | BAR1(I.4) |
 | 08/12/21 |  |  | BAR 2(I.4) |
 | 14/12/21 |  |  | RED1(I) |
 | 17/12/21 |  |  | RED2(I) |
-| 20/12/21 |  |  | SAR(I), BAR ENTRY SL(I.4) |
+| 20/12/21 |  |  | SAR(I), BAR ENTRY SL(I.4), BAR EXIT(I) |
 | 21/12/21 |  |  | BAR1(I.5) |
-| 21/01/22 |  |  | BAR SL(I.4), BAR EXIT(I) |
+| 21/01/22 |  |  | BAR SL(I.4) |
 | 24/01/22 |  |  | BAR SL2(I.4) |
 | 02/02/22 | TZ GREEN(J) |  |  |
 | 04/02/22 | RED1(J) |  |  |
@@ -344,8 +344,8 @@
 | 01/03/24 |  |  | BAR1(S.7) |
 | 02/03/24 |  |  | BAR ENTRY(S.7) |
 | 11/03/24 |  |  | RED1(S) |
-| 12/03/24 |  |  | BAR ENTRY SL(S.7), RED2(S) |
-| 13/03/24 |  |  | BAR SL(S.7), BAR EXIT(S), SAR(S) |
+| 12/03/24 |  |  | BAR ENTRY SL(S.7), BAR EXIT(S), RED2(S) |
+| 13/03/24 |  |  | BAR SL(S.7), SAR(S) |
 | 15/03/24 |  |  | BAR1(S.8) |
 | 18/03/24 |  |  | BAR ENTRY(S.8) |
 | 04/04/24 |  |  | RED1(S) |
@@ -369,7 +369,7 @@
 | 26/07/24 |  |  | BAR1(S.11) |
 | 29/07/24 |  |  | BAR ENTRY(S.11) |
 | 01/08/24 |  |  | RED1(S) |
-| 05/08/24 |  |  | BAR ENTRY SL(S.11), RED2(S) |
+| 05/08/24 |  |  | BAR ENTRY SL(S.11), BAR EXIT(S), RED2(S) |
 | 07/08/24 |  |  | BAR1(S.12) |
 | 13/08/24 |  |  | BAR 2(S.12) |
 | 27/08/24 |  |  | RED1(S) |
@@ -385,7 +385,7 @@
 | 09/10/24 |  |  | BAR ENTRY(S.14) |
 | 17/10/24 |  |  | RED1(S) |
 | 22/10/24 |  |  | RED2(S) |
-| 25/10/24 |  |  | SAR(S), BAR ENTRY SL(S.14) |
+| 25/10/24 |  |  | SAR(S), BAR ENTRY SL(S.14), BAR EXIT(S) |
 | 29/10/24 |  |  | BAR1(S.15) |
 | 30/10/24 |  |  | BAR SL(S.15) |
 | 06/11/24 |  |  | BAR1(S.15) |
@@ -394,8 +394,8 @@
 | 20/12/24 |  |  | RED2(S) |
 | 02/01/25 |  |  | BAR1(S.16) |
 | 03/01/25 |  |  | BAR ENTRY(S.16) |
-| 06/01/25 |  |  | BAR ENTRY SL(S.16) |
-| 08/01/25 |  |  | BAR SL(S.16), BAR EXIT(S), RED1(S) |
+| 06/01/25 |  |  | BAR ENTRY SL(S.16), BAR EXIT(S) |
+| 08/01/25 |  |  | BAR SL(S.16), RED1(S) |
 | 09/01/25 |  |  | BAR SL2(S.16), RED2(S) |
 | 15/01/25 | TZ GREEN(T) |  |  |
 | 21/01/25 | TZ GREEN SL(T) |  |  |

@@ -113,9 +113,9 @@
 | 30/05/22 |  |  | BAR ENTRY(D.8) |
 | 02/06/22 |  |  | RED1(D) |
 | 03/06/22 |  |  | RED2(D) |
-| 06/06/22 |  |  | SAR(D), BAR ENTRY SL(D.8) |
+| 06/06/22 |  |  | SAR(D), BAR ENTRY SL(D.8), BAR EXIT(D) |
 | 08/06/22 |  |  | BAR ENTRY SL2(D.8) |
-| 16/06/22 |  |  | BAR SL(D.8), BAR EXIT(D) |
+| 16/06/22 |  |  | BAR SL(D.8) |
 | 17/06/22 |  |  | BAR SL2(D.8) |
 | 21/06/22 | TZ GREEN(E) |  |  |
 | 29/06/22 | RED1(E) |  |  |
@@ -216,13 +216,13 @@
 | 12/02/24 |  |  | BAR SL(K.1), TZ BUY ENTRY EXIT(K), RED2(K) |
 | 14/02/24 |  |  | BAR1(K.2) |
 | 15/02/24 |  |  | BAR ENTRY(K.2) |
-| 21/02/24 |  |  | BAR ENTRY SL(K.2) |
+| 21/02/24 |  |  | BAR ENTRY SL(K.2), BAR EXIT(K) |
 | 23/02/24 |  |  | BAR ENTRY(K.2) |
 | 27/02/24 |  |  | RED1(K) |
-| 28/02/24 |  |  | BAR ENTRY SL(K.2), RED2(K) |
+| 28/02/24 |  |  | BAR ENTRY SL(K.2), BAR EXIT(K), RED2(K) |
 | 07/03/24 |  |  | BAR1(K.3) |
 | 12/03/24 |  |  | BAR SL(K.3) |
-| 13/03/24 |  |  | BAR SL(K.2), BAR EXIT(K), SAR(K) |
+| 13/03/24 |  |  | BAR SL(K.2), SAR(K) |
 | 15/03/24 |  |  | BAR1(K.2) |
 | 18/03/24 |  |  | BAR ENTRY(K.2) |
 | 16/04/24 |  |  | RED1(K) |
@@ -230,7 +230,7 @@
 | 23/04/24 |  |  | BAR1(K.4) |
 | 24/04/24 |  |  | BAR ENTRY(K.4) |
 | 06/05/24 |  |  | RED1(K) |
-| 07/05/24 |  |  | BAR ENTRY SL(K.4), BAR SL(K.4), BAR EXIT(K), RED2(K) |
+| 07/05/24 |  |  | BAR ENTRY SL(K.4), BAR EXIT(K), BAR SL(K.4), RED2(K) |
 | 09/05/24 |  |  | BAR SL2(K.4), SAR(K) |
 | 14/05/24 | TZ GREEN(L) |  |  |
 | 24/05/24 | RED1(L) |  |  |
@@ -326,8 +326,8 @@
 | 24/06/25 |  |  | BAR1(W.4) |
 | 27/06/25 |  |  | BAR ENTRY(W.4) |
 | 01/07/25 |  |  | RED1(W) |
-| 18/07/25 |  |  | BAR ENTRY SL(W.4), RED2(W) |
-| 25/07/25 |  |  | BAR SL(W.4), BAR EXIT(W), SAR(W) |
+| 18/07/25 |  |  | BAR ENTRY SL(W.4), BAR EXIT(W), RED2(W) |
+| 25/07/25 |  |  | BAR SL(W.4), SAR(W) |
 | 28/07/25 |  |  | BAR SL2(W.4) |
 | 20/08/25 | TZ GREEN(X) |  |  |
 | 21/08/25 | TZ GREEN SL(X) |  |  |
