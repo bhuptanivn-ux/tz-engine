@@ -63,7 +63,7 @@ const label = (seq: number, text: string) => {
 // closes it (also TZ BUY SL, TZ BUY SL2 and the RED2 switch) -- TZ BUY ENTRY
 // EXIT (trade entered at TZ BUY ENTRY, re-entries included) or BAR EXIT
 // (entered at BAR ENTRY). Display only: events and trades are unchanged.
-const BAR_SL_EXITS = new Set(["BAR SL", "BAR SL2", "BAR ENTRY SL", "TZ BUY SL", "TZ BUY SL2", "RED2 EXIT"]);
+const BAR_SL_EXITS = new Set(["BAR SL", "BAR SL2", "BAR SL3", "BAR ENTRY SL", "TZ BUY SL", "TZ BUY SL2", "RED2 EXIT"]);
 
 function exitLabels(rows: HistoryRowLike[], topts: DtfBarTheoryTradeOptions = { exitAtBarSl: true }): Map<string, string> {
   const out = new Map<string, string>();
@@ -71,8 +71,9 @@ function exitLabels(rows: HistoryRowLike[], topts: DtfBarTheoryTradeOptions = { 
     if (t.exitDate === null || t.exitBy === null) continue;
     if (!BAR_SL_EXITS.has(t.exitBy)) continue;
     const kind = t.entryKind.startsWith("BAR ENTRY") ? "BAR EXIT" : "TZ BUY ENTRY EXIT";
-    // A RED2 exit is shown next to the switch marker.
-    out.set(`${t.exitDate}|${t.cycle}|${t.exitBy === "RED2 EXIT" ? "RED1→RED2" : t.exitBy}`, kind);
+    // A RED2 exit is shown next to the switch marker (single RED) or the
+    // RED2 of the double-RED gate.
+    out.set(`${t.exitDate}|${t.cycle}|${t.exitBy === "RED2 EXIT" ? "RED2 EXIT" : t.exitBy}`, kind);
   }
   return out;
 }
@@ -99,7 +100,10 @@ function events(days: Day[], opts: DtfBarTheoryOptions, exits = new Map<string, 
       else if (/^(TZ BUY|INVALID TZ BUY|REAR A|REAR ENTRY$)/.test(x.text)) k = 1;
       else if (/^(RED|INVALID RED)/.test(x.text)) k = hadTz.has(x.seq) ? 2 : 0;
       cols[k].push(label(x.seq, x.text));
-      const key = `${days[i].date}|${x.seq}|${x.text.replace(/\(\d+\)$/, "")}`;
+      const base = x.text.replace(/\(\d+\)$/, "");
+      const sw = ev.some((y) => y.seq === x.seq && y.text === "RED1→RED2"); // the switch marker wins
+      const isRed2 = base === "RED1→RED2" || (base === "RED2" && !sw);
+      const key = `${days[i].date}|${x.seq}|${isRed2 ? "RED2 EXIT" : base}`;
       const exit = exits.get(key);
       if (exit !== undefined) {
         cols[k].push(`${exit}(${letter(x.seq)})`);

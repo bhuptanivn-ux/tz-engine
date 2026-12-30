@@ -415,6 +415,9 @@ export class SlLevel {
   invalid = false;
   /** A BAR ENTRY formed after this level: with `invalid`, the level is dead. */
   newerEntry = false;
+  /** 1 = a BAR SL candle (BAR SL2 below it), 2 = a BAR SL2 candle (BAR SL3
+   * below it ends the cycle). */
+  stage = 1;
   constructor(public label: string, public refHigh: number, public refLow: number) {}
 }
 
@@ -1684,48 +1687,57 @@ export class DtfBarTheoryEngine {
 
   /** The BAR SL levels first, so a TZ BUY ENTRY SL / TZ BUY SL the same day
    * cannot hide them (both shown):
-   *   BAR SL2: a decisive close below a level without INVALID BAR SL: the
-   *     cycle ends (single RED: no more single-RED events).
-   *   BAR SL again: after INVALID BAR SL, an SL below the level's low: an
-   *     exit and a new BAR SL candle (INVALID BAR SL can occur again for it);
-   *     BAR on the next green candle.
-   *   INVALID BAR SL (hidden, once per level): high >= running high + 0.20 and
-   *     close >= running high. LL lowers the low. A level is dead after
-   *     INVALID BAR SL and a newer BAR ENTRY (either order). */
+   *   BAR SL2: a decisive close below a BAR SL candle without INVALID BAR
+   *     SL: an exit and a BAR SL2 candle; BAR on the next green candle (user
+   *     rule: BAR SL2 no longer ends the cycle).
+   *   BAR SL3: a decisive close below a BAR SL2 candle without INVALID BAR
+   *     SL2: an exit, and the cycle ends (single RED: no more single-RED
+   *     events).
+   *   BAR SL / BAR SL2 again: after INVALID BAR SL / INVALID BAR SL2, an SL
+   *     below that candle's low: an exit and a new candle of the same kind
+   *     (INVALID can occur again for it); BAR on the next green candle.
+   *   INVALID BAR SL / BAR SL2 (hidden, once per candle): high >= running
+   *     high + 0.20 and close >= running high. LL lowers the low. A level is
+   *     dead after INVALID and a newer BAR ENTRY (either order). */
   private evalTzSl(cyc: Cycle, tz: SlTz, prev: Day, cur: Day): string[] {
     const pre: string[] = [];
     let end = false;
-    const s2 = tz.slLevels.find((lv) => !lv.invalid && slHit(cur, lv.refLow));
-    if (s2 !== undefined) {
-      pre.push(`BAR SL2(${s2.label})`);
-      this.level("BAR SL2", s2.refLow);
+    const hit = tz.slLevels.find((lv) => slHit(cur, lv.refLow));
+    let fresh: SlLevel | null = null;
+    if (hit !== undefined && !hit.invalid && hit.stage === 2) {
+      // BAR SL3 below the BAR SL2 candle: the cycle ends.
+      pre.push(`BAR SL3(${hit.label})`);
+      this.level("BAR SL3", hit.refLow);
       tz.slLevels = [];
       end = true;
-    } else {
-      const re = tz.slLevels.find((lv) => lv.invalid && slHit(cur, lv.refLow));
-      let fresh: SlLevel | null = null;
-      if (re !== undefined) {
-        fresh = new SlLevel(re.label, cur.h, cur.l);
-        const f = fresh;
-        tz.slLevels = tz.slLevels.map((lv) => (lv === re ? f : lv));
-        tz.bars = [];
-        tz.barFree = null;
-        tz.barSlWait = { label: re.label, react: true };
-        pre.push(`BAR SL(${re.label})`);
-        this.level("BAR SL", re.refLow);
-      }
+    } else if (hit !== undefined) {
+      // BAR SL2 below the BAR SL candle, or (after INVALID) BAR SL / BAR SL2
+      // again: an exit and a new SL candle; BAR on the next green candle.
+      const stage = hit.invalid ? hit.stage : 2;
+      const name = stage === 1 ? "BAR SL" : "BAR SL2";
+      pre.push(`${name}(${hit.label})`);
+      this.level(name, hit.refLow);
+      fresh = new SlLevel(hit.label, cur.h, cur.l);
+      fresh.stage = stage;
+      const f = fresh;
+      tz.slLevels = tz.slLevels.map((lv) => (lv === hit ? f : lv));
+      tz.bars = [];
+      tz.barFree = null;
+      tz.barSlWait = { label: hit.label, react: true };
+    }
+    if (!end) {
       for (const lv of tz.slLevels) {
-        if (lv === fresh) continue; // today's BAR SL candle
+        if (lv === fresh) continue; // today's SL candle
         const l = quietLl(cur, lv.refLow);
         if (l !== null) {
           lv.refLow = l;
           if (lv.invalid) this.hidden(`BAR SL LL(${lv.label})`);
-          else pre.push(`BAR SL LL(${lv.label})`);
+          else pre.push(`BAR SL${lv.stage === 2 ? "2" : ""} LL(${lv.label})`);
         }
         if (lv.invalid) continue;
         if (cur.h >= lv.refHigh + THRESH - EPS && cur.c >= lv.refHigh) {
           lv.invalid = true;
-          this.hidden(`INVALID BAR SL(${lv.label})`);
+          this.hidden(`INVALID BAR SL${lv.stage === 2 ? "2" : ""}(${lv.label})`);
         } else if (cur.h > lv.refHigh) lv.refHigh = cur.h;
       }
       tz.slLevels = tz.slLevels.filter((lv) => !(lv.invalid && lv.newerEntry));
@@ -1733,7 +1745,7 @@ export class DtfBarTheoryEngine {
       // both (the BAR's SL is the higher level).
       pre.push(...this.lineageBarSl(tz, cur, cyc.single));
     }
-    const ev = this.evalTzSlDay(cyc, tz, prev, cur);
+    const ev = end ? [] : this.evalTzSlDay(cyc, tz, prev, cur);
     if (end) this.endSl(cyc);
     return [...pre, ...ev];
   }
@@ -1922,7 +1934,8 @@ export class DtfBarTheoryEngine {
     return ev;
   }
 
-  /** Double RED: the RED gate (RED1 -> RED2) after an ENTRY; RED2 arms BAR1. */
+  /** Double RED: the RED gate (RED1 -> RED2) after an ENTRY; RED2 arms BAR1
+   * and is an exit (RED2 EXIT, at the RED1 low; user rule). */
   private evalGateSl(tz: SlTz, prev: Day, cur: Day): string[] {
     if (!tz.redSeek) return [];
     if (tz.red === null) {
@@ -1934,6 +1947,8 @@ export class DtfBarTheoryEngine {
     }
     const r = this.evalRed(tz.red, prev, cur);
     if (r.includes("RED2")) {
+      // RED1 -> RED2 after an ENTRY is an exit (user rule), at the RED1 low.
+      this.level("RED2 EXIT", tz.red.refLow);
       tz.red2 = true;
       tz.sarRef = cur.l;
       tz.redSeek = false;
