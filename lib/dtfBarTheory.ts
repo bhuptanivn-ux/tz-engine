@@ -755,6 +755,9 @@ export class DtfBarTheoryEngine {
   // -----------------------------------------------------------------
   private evalRed(red: Red, prev: Day, cur: Day): string[] {
     const ev: string[] = [];
+    // slRules (user rule): a flat candle (O = H = L = C) is never RED1 /
+    // RED2 / INVALID RED1, and does not move the RED1 levels.
+    if (this.slRules && cur.h - cur.l < EPS) return ev;
     if (cur.h > red.refHigh && cur.h - red.refHigh >= THRESH - EPS && cur.c >= red.refHigh) {
       red.active = false;
       return ["INVALID RED1"];
@@ -1610,7 +1613,7 @@ export class DtfBarTheoryEngine {
           return ev;
         }
         ev.push(...r);
-        if (isRed1(prev, cur)) {
+        if (isRed1(prev, cur) && !(cur.h - cur.l < EPS)) {
           this.newRed = new Red(cur.h, cur.l);
           cyc.sreds.push(this.newRed);
           ev.push("RED1");
@@ -1634,7 +1637,7 @@ export class DtfBarTheoryEngine {
     if (cyc.stz === null) {
       if (redEv !== null) ev.push(...redEv);
       else if (cyc.red === null) {
-        if (isRed1(prev, cur)) {
+        if (isRed1(prev, cur) && !(cur.h - cur.l < EPS)) {
           cyc.red = new Red(cur.h, cur.l);
           ev.push("RED1");
         }
@@ -1923,7 +1926,7 @@ export class DtfBarTheoryEngine {
   private evalGateSl(tz: SlTz, prev: Day, cur: Day): string[] {
     if (!tz.redSeek) return [];
     if (tz.red === null) {
-      if (isRed1(prev, cur)) {
+      if (isRed1(prev, cur) && !(cur.h - cur.l < EPS)) {
         tz.red = new Red(cur.h, cur.l);
         return ["RED1"];
       }
